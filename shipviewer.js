@@ -61,8 +61,11 @@
 
     const s = doc.stats;
     const coll = s.collCounts.map((n, i) => n ? `${i}:${fmt(n)}` : '').filter(Boolean).join('  ');
+    const tileVers = Object.keys(doc.tileVersionCounts || {}).sort().join(' / ') || '?';
+    const tileGens = Object.entries(doc.tileGenerationCounts || {}).sort((a, b) => Number(a[0]) - Number(b[0])).map(([g, n]) => `g${g}×${fmt(n)}`).join(' ');
     byId('shipTileInfo').textContent =
       `tile regions ${fmt(doc.tileRegionCount)} · 解析格 ${fmt(doc.tileCellsDecoded)} · 坏区 ${fmt(s.badRegions)}\n` +
+      `serialization v${tileVers} · rootSource tile ${fmt(doc.rootSourceCount || 0)} · generation ${tileGens}\n` +
       `前景非空 ${fmt(s.fgNonEmpty)} · 真实材质 ${fmt(s.fgReal)}\n` +
       `背景非空 ${fmt(s.bgNonEmpty)} · 真实材质 ${fmt(s.bgReal)}\n` +
       `有材质格 ${fmt(s.visibleCells)} · 液体 ${fmt(s.liquidCells)}\n` +

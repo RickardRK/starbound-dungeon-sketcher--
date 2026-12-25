@@ -1,4 +1,4 @@
-# Starbound Dungeon Sketcher · JS mod86 小范围测试版
+# Starbound Dungeon Sketcher · JS mod87 小范围测试版
 
 在浏览器中查看和绘制 Starbound Tiled 地牢地图的本地工具，可导出地图 JSON 和 `.dungeon`。
 

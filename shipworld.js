@@ -196,24 +196,47 @@
     const fgCounts = new Uint32Array(65536), bgCounts = new Uint32Array(65536), collCounts = new Uint32Array(256);
     let fgNonEmpty = 0, bgNonEmpty = 0, fgReal = 0, bgReal = 0, visibleCells = 0, liquidCells = 0;
     const bounds = { minX: width, minY: height, maxX: -1, maxY: -1 }, realBounds = { minX: width, minY: height, maxX: -1, maxY: -1 };
-    let tileCellsDecoded = 0, badRegions = [];
+    let tileCellsDecoded = 0, badRegions = [], rootSourceCount = 0;
+    const tileGenerationCounts = {}, tileVersionCounts = {};
     for (let ri = 0; ri < tileKeys.length; ri++) {
       const rk = tileKeys[ri];
       let data; try { data = await inflateZlib(db.getBytes(rk.key)); } catch (e) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: String(e.message || e) }); continue; }
-      if (data.length < 3 + 1024 * 31) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: `解压长度 ${data.length}` }); continue; }
       const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      let gen, tileVer, pos;
+      try { const pr = new Reader(data); gen = pr.varint(); tileVer = pr.varint(); pos = pr.pos; } catch (e) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: `sector 头 ${e.message || e}` }); continue; }
+      tileGenerationCounts[gen] = (tileGenerationCounts[gen] || 0) + 1; tileVersionCounts[tileVer] = (tileVersionCounts[tileVer] || 0) + 1;
+      if (tileVer < 416 || tileVer > 418) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: `tileSerializationVersion ${tileVer} 不支持` }); continue; }
       const bx = rk.rx * 32, by = rk.ry * 32;
+      const rfg = new Uint16Array(1024), rbg = new Uint16Array(1024), rcol = new Uint8Array(1024), rliq = new Uint8Array(1024), rdung = new Uint16Array(1024);
+      let regionRoots = 0, regionOk = true, regionError = '';
+      try {
+        for (let j = 0; j < 1024; j++) {
+          const o = pos;
+          if (o + 29 > data.length) throw new Error(`第 ${j} 格越界`);
+          rfg[j] = dv.getUint16(o, false); rbg[j] = dv.getUint16(o + 7, false); rcol[j] = data[o + 24]; rliq[j] = data[o + 14]; rdung[j] = dv.getUint16(o + 25, false);
+          pos = o + 29;
+          if (tileVer >= 417) pos += 1; // biomeTransition
+          if (tileVer < 418) pos += 1;
+          else {
+            if (pos >= data.length) throw new Error(`第 ${j} 格缺 rootSource 标志`);
+            const hasRoot = data[pos++] !== 0;
+            if (hasRoot) { if (pos + 8 > data.length) throw new Error(`第 ${j} 格 rootSource 越界`); pos += 8; regionRoots++; }
+          }
+        }
+        if (pos !== data.length) throw new Error(`解析后剩 ${data.length - pos} 字节`);
+      } catch (e) { regionOk = false; regionError = String(e.message || e); }
+      if (!regionOk) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: regionError }); continue; }
+      rootSourceCount += regionRoots;
       for (let j = 0; j < 1024; j++) {
-        const o = 3 + j * 31;
-        const f = dv.getUint16(o, false), b = dv.getUint16(o + 7, false);
+        const f = rfg[j], b = rbg[j];
         const x = bx + (j & 31), y = by + (j >> 5);
         if (x >= width || y >= height) continue;
         const idx = y * width + x;
-        fg[idx] = f; bg[idx] = b; collision[idx] = data[o + 24]; liquid[idx] = data[o + 14]; dungeonId[idx] = dv.getUint16(o + 25, false);
-        fgCounts[f]++; bgCounts[b]++; collCounts[collision[idx]]++;
+        fg[idx] = f; bg[idx] = b; collision[idx] = rcol[j]; liquid[idx] = rliq[j]; dungeonId[idx] = rdung[j];
+        fgCounts[f]++; bgCounts[b]++; collCounts[rcol[j]]++;
         if (f !== 65535) fgNonEmpty++; if (b !== 65535) bgNonEmpty++;
         if (isRealMaterial(f)) fgReal++; if (isRealMaterial(b)) bgReal++;
-        if (liquid[idx]) liquidCells++;
+        if (rliq[j]) liquidCells++;
         if (isVisibleMaterial(f) || isVisibleMaterial(b)) {
           visibleCells++;
           if (x < bounds.minX) bounds.minX = x; if (x > bounds.maxX) bounds.maxX = x; if (y < bounds.minY) bounds.minY = y; if (y > bounds.maxY) bounds.maxY = y;
@@ -256,6 +279,7 @@
       keyCounts, keyTotal: rawKeys.length,
       width, height, metadataVersion, metadata: summary,
       tileRegionCount: tileKeys.length, entityRegionCount: entityKeys.length, tileCellsDecoded, tileBadRegions: badRegions,
+      tileVersionCounts, tileGenerationCounts, rootSourceCount,
       fg, bg, collision, liquid, dungeonId, bounds, realBounds,
       stats: { fgNonEmpty, bgNonEmpty, fgReal, bgReal, visibleCells, liquidCells, collCounts: Array.from(collCounts), badRegions: badRegions.length },
       fgTop: topEntries(fgCounts, 24), bgTop: topEntries(bgCounts, 24), fgKnownCounts: topEntries(fgCounts, 0).filter((e) => e.known).length,
