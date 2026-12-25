@@ -1,0 +1,562 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Starbound Dungeon Sketcher</title>
+  <link rel="stylesheet" href="style.css?v=mod85" />
+</head>
+<body>
+  <header class="menubar">
+    <div class="brand-mark" aria-hidden="true">◆</div>
+    <nav class="menus" aria-label="主菜单">
+      <div class="menu">
+        <button class="menu-button" type="button">文件</button>
+        <div class="menu-popup">
+          <button type="button" data-target="newMapBtn">新建地图</button>
+          <button type="button" data-target="importMapBtn">打开 Tiled 地图…</button>
+          <button type="button" data-target="loadProjectBtn">打开工程…</button>
+          <button type="button" data-target="saveProjectBtn">保存工程</button>
+          <hr />
+          <button type="button" data-target="importDirBtn">导入资源目录…</button>
+          <button type="button" data-target="importModBtn">自动检测 Mod…</button>
+          <button type="button" data-target="importTilesetsBtn">导入 Tileset JSON…</button>
+          <button type="button" data-target="restoreDirBtn">恢复上次资源</button>
+          <hr />
+          <button type="button" data-target="exportMapBtn">导出地图 JSON</button>
+          <button type="button" data-target="exportDungeonBtn">导出 .dungeon</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">编辑</button>
+        <div class="menu-popup">
+          <button type="button" data-target="undoBtn">撤销</button>
+          <button type="button" data-target="redoBtn">重做</button>
+          <hr />
+          <button type="button" data-target="deleteObjectBtn">删除选中对象</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">工具</button>
+        <div class="menu-popup">
+          <button type="button" data-tool="paint">画笔 <span>B</span></button>
+          <button type="button" data-tool="erase">橡皮擦 <span>E</span></button>
+          <button type="button" data-tool="select">选择 / 范围 <span>V</span></button>
+          <button type="button" data-tool="line">直线 <span>L</span></button>
+          <button type="button" data-tool="rect">矩形 <span>R</span></button>
+          <button type="button" data-tool="fill">油漆桶 <span>F</span></button>
+          <button type="button" data-tool="eyedropper">取色器 <span>I</span></button>
+          <button type="button" data-tool="inspect">检查方块 <span>Q</span></button>
+          <hr />
+          <button type="button" data-target="fitCanvasBtn">适合窗口</button>
+          <button type="button" data-target="toggleGridBtn">切换网格</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">视图</button>
+        <div class="menu-popup">
+          <button type="button" data-target="fitCanvasBtn">适合窗口</button>
+          <button type="button" data-target="toggleGridBtn">切换网格</button>
+          <button type="button" data-target="showCoords">显示坐标</button>
+          <button type="button" data-target="showGrid">显示网格</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">帮助</button>
+        <div class="menu-popup">
+        <button type="button" data-help>操作说明</button>
+      </div>
+    </div>
+    <button type="button" id="logMenuBtn" class="menu-button" title="查看已导入的 Tileset">日志</button>
+  </nav>
+    <div class="window-title">Starbound Dungeon Sketcher <span class="app-badge">2D</span></div>
+  </header>
+
+  <header class="topbar">
+    <div class="topbar-title">
+      <strong>地图编辑器</strong>
+      <span>用方块和对象可视化绘制 Starbound 地牢</span>
+    </div>
+    <div class="toolbar">
+      <button id="newMapBtn" title="新建地图">新建</button>
+      <button id="wireModeBtn" title="接线模式：进入后只能接线/删线，退出才恢复其它编辑">接线模式</button>
+      <button id="undoBtn" title="Ctrl+Z">↶ 撤销</button>
+      <button id="redoBtn" title="Ctrl+Y / Ctrl+Shift+Z">↷ 重做</button>
+      <span class="toolbar-sep"></span>
+      <button id="importDirBtn">导入资源目录</button>
+      <button id="loadBuiltinResourcesBtn" title="加载随工具打包的 bh-tiled 原版资源，无需选择目录">内置原版资源</button>
+      <button id="importModBtn">检测 Mod</button>
+      <button id="restoreDirBtn" disabled>恢复上次资源</button>
+      <button id="importTilesetsBtn">导入 Tileset</button>
+      <button id="importMapBtn">打开地图</button>
+      <button id="saveProjectBtn">保存工程</button>
+      <button id="loadProjectBtn">打开工程</button>
+      <span class="toolbar-sep"></span>
+      <button class="primary" id="exportMapBtn">导出地图</button>
+      <button class="primary" id="exportDungeonBtn">导出 .dungeon</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar left">
+      <section class="panel">
+        <h2>地图设置</h2>
+        <div class="field-grid two">
+          <label>宽度 <input id="mapWidth" type="number" min="1" value="64" /></label>
+          <label>高度 <input id="mapHeight" type="number" min="1" value="40" /></label>
+          <label>Tile 宽 <input id="tileWidth" type="number" min="1" value="8" /></label>
+          <label>Tile 高 <input id="tileHeight" type="number" min="1" value="8" /></label>
+        </div>
+        <label>地图名 <input id="mapName" value="my_dungeon.json" /></label>
+        <label>地牢名 <input id="dungeonName" value="my_dungeon.dungeon" /></label>
+        <label>Anchor <input id="anchorName" value="entrance" /></label>
+        <div class="field-grid two">
+          <label>Gravity <input id="dungeonGravity" type="number" min="0" max="200" step="1" value="80" /></label>
+          <label>maxRadius <input id="dungeonMaxRadius" type="number" min="1" max="10000" step="1" value="100" /></label>
+        </div>
+        <label class="check"><input id="protectedMap" type="checkbox" /> protected</label>
+        <label class="check"><input id="embedTilesets" type="checkbox" /> 将 Tileset 嵌入地图 JSON</label>
+        <button id="applyMapBtn" class="wide">应用尺寸</button>
+      </section>
+
+      <section class="panel">
+        <h2>工具选项</h2>
+        <label>笔刷大小 <input id="brushSize" type="range" min="1" max="9" step="1" value="1" /> <span id="brushSizeValue">1</span></label>
+    <div class="mode-hint">E / ⌫：橡皮笔刷；右键油漆桶：按当前模式擦除填充；Shift + 画笔/橡皮：先点起点，移动鼠标预览，再点终点（也可按住拖动）</div>
+        <div class="symmetry-field">
+          <span class="fill-mode-label">对象放置翻转</span>
+          <div class="symmetry-options">
+            <label class="check"><input id="objectFlipH" type="checkbox" /> 左右翻转</label>
+          </div>
+          <div class="mode-hint">只支持原版的左右翻转；已放置对象用右侧检查器翻转</div>
+        </div>
+        <div class="symmetry-field">
+          <span class="fill-mode-label">原版染色 <span id="paintColorName" class="mode-hint">默认颜色</span></span>
+          <div class="paint-color-palette" id="paintColorPalette">
+            <button type="button" class="paint-color-btn active" data-variant="0" title="默认颜色 (colorVariant 0)" style="--swatch: #7b8490">0</button>
+            <button type="button" class="paint-color-btn" data-variant="1" title="红 (colorVariant 1)" style="--swatch: #e04b4b">1</button>
+            <button type="button" class="paint-color-btn" data-variant="2" title="蓝 (colorVariant 2)" style="--swatch: #4b7fe0">2</button>
+            <button type="button" class="paint-color-btn" data-variant="3" title="绿 (colorVariant 3)" style="--swatch: #4bc76a">3</button>
+            <button type="button" class="paint-color-btn" data-variant="4" title="黄 (colorVariant 4)" style="--swatch: #e6d44b">4</button>
+            <button type="button" class="paint-color-btn" data-variant="5" title="橙 (colorVariant 5)" style="--swatch: #e8943c">5</button>
+            <button type="button" class="paint-color-btn" data-variant="6" title="粉 (colorVariant 6)" style="--swatch: #e774bd">6</button>
+            <button type="button" class="paint-color-btn" data-variant="7" title="黑 (colorVariant 7)" style="--swatch: #222222">7</button>
+            <button type="button" class="paint-color-btn" data-variant="8" title="白 (colorVariant 8)" style="--swatch: #f4f4f4">8</button>
+          </div>
+          <div class="mode-hint">原版 Paint Tool 固定色，只对可染色方块生效。绘制时写入每格 colorVariant；导出地图生成 mods 对象的 colorVariant brush，游戏可直接识别。切换颜色时调色板缩略图和已选材质预览会跟随当前颜色，已画好的格子不变。</div>
+        </div>
+        <label>缩放 <input id="zoomRange" type="range" min="0.5" max="8" step="0.25" value="2" /> <span id="zoomValue">2x</span></label>
+        <label class="check"><input id="showGrid" type="checkbox" checked /> 显示网格</label>
+        <label class="check"><input id="showCoords" type="checkbox" /> 显示坐标</label>
+<label class="check"><input id="showMarkers" type="checkbox" /> 显示其他地图标记（Air / Magic Pink）</label>
+<label class="check"><input id="showObjectBounds" type="checkbox" /> 显示对象边界和辅助对象</label>
+<label class="check light-preview-check" title="仅在编辑器叠加近似光照预览，不写入地图或导出"><input id="showLightPreview" type="checkbox" /> 显示光源预览</label>
+<label class="light-preview-time">预览时段 <select id="lightPreviewTime" disabled><option value="night">夜晚</option><option value="day">白天</option></select></label>
+<label class="check force-full-render-check" title="关闭大图可见区视口模式，整张地图始终画到主画布。画布最高 8192px / 约 32MP，可能占用数百 MB 内存并明显变慢，适合高性能电脑。"><input id="forceFullRender" type="checkbox" /> 强制渲染所有地图（高配）</label>
+      </section>
+
+      <section class="panel left-layer-panel" hidden>
+        <h2>图层</h2>
+        <div id="layerButtons" class="layer-buttons"></div>
+        <button id="addLayerBtn" hidden>添加对象图层</button>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div class="editor-tabs">
+        <div class="editor-tab active">
+          <span class="tab-dot"></span>
+          <span id="docTabName">my_dungeon.json</span>
+          <span class="tab-close">×</span>
+        </div>
+        <div class="tab-spacer"></div>
+        <span class="viewport-label">2D · PERSPECTIVE</span>
+      </div>
+      <div class="canvas-toolbar" id="canvasToolbar">
+        <div class="tool-group">
+          <button class="tool bb-tool active" data-tool="paint" title="画笔 (B)">✎</button>
+          <button class="tool bb-tool" data-tool="erase" title="橡皮擦 (E)">⌫</button>
+          <button class="tool bb-tool" data-tool="select" title="选择对象 / 拖拽选择方块范围 (V)">⌖</button>
+          <button class="tool bb-tool" data-tool="line" title="直线 (L)">╱</button>
+          <button class="tool bb-tool" data-tool="rect" title="矩形 (R)">□</button>
+          <button class="tool bb-tool" data-tool="fill" title="油漆桶 (F)">▤</button>
+          <button class="tool bb-tool" data-tool="eyedropper" title="取色器 (I)">⌁</button>
+          <button class="tool bb-tool" data-tool="inspect" title="检查方块 (Q)，或 Alt+点击">ⓘ</button>
+        </div>
+        <span class="canvas-toolbar-separator"></span>
+        <div class="canvas-actions">
+          <button class="canvas-action icon-tool" id="fitCanvasBtn" data-action="fit" title="适合窗口 (0)">⌗</button>
+          <button class="canvas-action icon-tool" id="toggleGridBtn" data-action="grid" title="切换网格 (G)">▦</button>
+        </div>
+        <div class="canvas-options">
+          <div class="toolbar-field" id="fillModeField" hidden>
+            <span class="toolbar-label">油漆桶填充</span>
+            <div id="fillMode" class="fill-mode-picker" role="group" aria-label="填充模式">
+              <button type="button" class="fill-mode-btn active" data-fill-mode="connected" title="连续同块 · Color Connected">连续</button>
+              <button type="button" class="fill-mode-btn" data-fill-mode="all" title="全部同块 · Color">同块</button>
+              <button type="button" class="fill-mode-btn" data-fill-mode="selection" title="选区 · Selection">选区</button>
+          <button type="button" class="fill-mode-btn" data-fill-mode="layer" title="整个图层 · Layer">整层</button>
+        </div>
+        <label class="check fill-erase-check" title="勾选后左键油漆桶也按当前模式擦除为空气；右键仍可临时擦除"><input id="fillErase" type="checkbox" /> 擦除填充</label>
+      </div>
+          <div class="toolbar-field" id="selectionModeField" hidden>
+            <span class="toolbar-label">选区模式</span>
+            <select id="selectionMode" title="Blockbench 式选区运算：新建、加选、减选、交集；拖框时 Shift 临时加选，Ctrl 临时减选">
+              <option value="create">新建选区</option>
+              <option value="add">加选</option>
+              <option value="subtract">减选</option>
+              <option value="intersect">交集</option>
+            </select>
+          </div>
+          <div class="toolbar-field" id="symmetryField">
+            <span class="toolbar-label">对称</span>
+            <div class="symmetry-options" title="所有绘画工具适用；以整张地图中心为轴，两个都勾选是四向对称">
+              <label class="check"><input id="symmetryX" type="checkbox" /> 左右</label>
+              <label class="check"><input id="symmetryY" type="checkbox" /> 上下</label>
+              <label class="check"><input id="showSymmetryAxes" type="checkbox" checked /> 轴线</label>
+            </div>
+          </div>
+        </div>
+      </div>
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="mapCanvas"></canvas>
+    <canvas id="mapViewport" aria-hidden="true"></canvas>
+    <div class="empty-hint" id="emptyHint">选择左侧画笔，然后从右侧调色板选一个方块或对象</div>
+  </div>
+    </section>
+
+    <aside class="sidebar right">
+      <section class="panel right-layer-panel">
+        <h2>图层</h2>
+        <div id="layerButtonsRight" class="layer-buttons"></div>
+        <button id="addLayerBtnRight" class="wide" hidden>添加对象图层</button>
+      </section>
+
+      <section class="panel palette-panel">
+        <h2>资源调色板</h2>
+        <input id="paletteSearch" class="search" placeholder="搜索名称、object、ID" />
+        <div class="palette-tabs">
+          <button data-palette="materials" class="palette-tab active">方块</button>
+          <button data-palette="objects" class="palette-tab">对象</button>
+          <button data-palette="mod" class="palette-tab">Mod</button>
+<button data-palette="markers" class="palette-tab">标记</button>
+<button data-palette="all" class="palette-tab">全部</button>
+</div>
+<div id="recentBlocks" class="recent-blocks" hidden>
+  <div class="recent-head"><span>最近使用 · 点击快速选取</span><button id="clearRecentBlocks" type="button">清空</button></div>
+  <div id="recentBlockList" class="recent-list"></div>
+</div>
+<div class="palette-filters">
+          <div id="paletteClassifierLabel" class="classifier-label">按颜色筛选方块</div>
+          <button type="button" id="markerGuideBtn" class="wide marker-guide-btn" hidden>官方标记示例（小白可选看）</button>
+          <div id="colorGroupSelect" class="color-group-picker" role="group" aria-label="按类别筛选"></div>
+          <div id="tilesetList" class="tileset-list"></div>
+        </div>
+        <div class="asset-preview">
+          <img id="selectedPreview" alt="" />
+          <div><b id="selectedPreviewLabel">未选择资源</b><small id="selectedPreviewMeta">选择一个方块或对象查看预览</small></div>
+        </div>
+<div id="selectedPreviewHelp" class="selected-help">选择一个资源查看用途说明。</div>
+<div id="palette" class="palette"></div>
+<div id="palettePager" class="palette-pager" hidden>
+  <span id="palettePagerCount"></span>
+  <button id="paletteShowMore" type="button">显示更多</button>
+  <button id="paletteShowAll" type="button">显示全部</button>
+</div>
+</section>
+
+      <section class="panel tile-inspector">
+        <h2>方块检查器</h2>
+        <div id="tileInspector" class="tile-inspector-empty">选择“检查方块”工具（Q）后点击画布，或按住 Alt 点击方块。</div>
+      </section>
+
+      <section class="panel inspector">
+        <h2>对象检查器</h2>
+        <button id="addStagehandBtn" type="button" class="wide" title="新建无 gid 的 Stagehand 矩形对象（放到地图中心）；在高级模式里填写属性">＋ 新建 Stagehand（无 gid）</button>
+        <div id="inspectorEmpty">在对象图层中选择一个对象。</div>
+        <div id="inspectorForm" hidden>
+          <label>名称 <input id="objectName" /></label>
+          <div class="field-grid two">
+            <label>X <input id="objectX" type="number" /></label>
+            <label>Y（顶部） <input id="objectY" type="number" /></label>
+            <label>宽度 <input id="objectW" type="number" /></label>
+            <label>高度 <input id="objectH" type="number" /></label>
+          </div>
+          <button id="flipObjectHBtn" type="button" class="wide">左右翻转</button>
+          <button id="fitObjectToImageBtn" class="wide">按图片尺寸</button>
+          <div id="objectOriginalMeta" class="object-meta-line">原版：—</div>
+          <label>类型 <input id="objectType" /></label>
+          <label>NPC <input id="objectNpc" placeholder="apex" /></label>
+          <label>NPC typeName <input id="objectTypeName" placeholder="labscientist" /></label>
+          <label>Monster <input id="objectMonster" placeholder="minidrone" /></label>
+<label>Parameters <textarea id="objectParameters" rows="4" placeholder="{ &quot;treasurePools&quot;: [&quot;pool&quot;] }"></textarea></label>
+<label>战利品池（仅容器） <input id="objectTreasurePool" list="treasurePoolOptions" placeholder="留空=空容器；如 basicTreasure" autocomplete="off" /></label>
+<div id="objectTreasureHint" class="object-treasure-hint">container 专用：写入本对象的 properties.parameters.treasurePools，游戏加载时按池填充。</div>
+<button id="clearObjectTreasurePoolBtn" type="button" class="wide" hidden>清除此对象的战利品池参数</button>
+<datalist id="treasurePoolOptions"></datalist>
+<details id="objectAdvancedDetails" class="object-advanced">
+  <summary>高级模式 · properties JSON（只改属性）</summary>
+  <div id="objectAdvancedHint" class="object-treasure-hint">直接编辑这个对象的完整 properties（Tiled JSON）。可以手填 stagehand、stage、startingStage 等任意字段；parameters 按 Tiled 约定是 JSON 字符串。点“应用原始 properties JSON”才会写回。</div>
+  <textarea id="objectAdvancedProperties" rows="8" spellcheck="false" placeholder='{"stagehand":"questlocation","parameters":"{}"}'></textarea>
+  <button id="applyObjectAdvancedBtn" type="button" class="wide">应用原始 properties JSON</button>
+</details>
+<details id="objectFullJsonDetails" class="object-advanced">
+  <summary>高级模式 · 完整对象 JSON（单个实例）</summary>
+  <div class="object-treasure-hint">这是当前选中的 <strong>一个</strong> Tiled object 实例：含 id、gid、name、type、x/y、width/height、rotation、visible、properties。应用后只替换这个对象，不改地图其他对象。普通 gid 对象的 y 是 Tiled 原始底边值（无 gid 的 Stagehand 的 y 是顶部）。</div>
+  <textarea id="objectFullJson" rows="12" spellcheck="false" placeholder='{"id":13,"name":"Stagehand","type":"","x":256,"y":160,"width":8,"height":8,"properties":{"stagehand":"questlocation","parameters":"{}"}}'></textarea>
+  <button id="applyObjectFullJsonBtn" type="button" class="wide">应用完整对象 JSON</button>
+</details>
+<button id="deleteObjectBtn" class="danger wide">删除对象</button>
+        </div>
+      </section>
+
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status">准备就绪。请导入 Tileset 或资源目录。</span>
+    <div class="status-right">
+      <span id="cursorInfo">x 0, y 0</span>
+      <span class="status-chip">LMB 绘制</span>
+      <span class="status-chip">RMB 擦除</span>
+      <span class="status-chip">Ctrl+Z 撤销</span>
+    </div>
+  </footer>
+
+  <div id="exportGuideBackdrop" class="guide-backdrop" hidden>
+    <section id="exportGuideDialog" class="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="exportGuideTitle">
+      <div class="guide-head">
+        <div>
+          <span class="guide-kicker">导出前检查</span>
+          <h2 id="exportGuideTitle">地牢可能还不能正常生成</h2>
+        </div>
+        <button type="button" id="exportGuideClose" class="guide-close" aria-label="关闭检查窗口">×</button>
+      </div>
+      <p id="exportGuideIntro" class="guide-intro"></p>
+      <div id="exportGuideSummary" class="guide-summary"></div>
+      <div id="exportGuideIssues" class="guide-issues"></div>
+      <details class="guide-more">
+        <summary>查看当前地图里已经找到的标记</summary>
+        <div id="exportGuideMarkers" class="guide-markers"></div>
+      </details>
+      <div class="guide-actions">
+        <button type="button" id="exportGuideCancel">返回补标记</button>
+        <button type="button" id="exportGuideConfirm" class="primary">仍然导出</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="markerGuideBackdrop" class="guide-backdrop" hidden>
+    <section id="markerGuideDialog" class="guide-dialog marker-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="markerGuideTitle">
+      <div class="guide-head">
+        <div>
+          <span class="guide-kicker">原版地图实拍 + 标记标注</span>
+          <h2 id="markerGuideTitle">官方地图里，标记是这样用的</h2>
+        </div>
+        <button type="button" id="markerGuideClose" class="guide-close" aria-label="关闭标记示例">×</button>
+      </div>
+      <p class="guide-intro">下面不是手绘示意图，而是直接从原版 Starbound 地图截出来的编辑器画布：先看完整地牢长什么样，再看圈出来的标记和讲解。想亲手点图层，可以按案例最后的“在画布中载入”按钮。</p>
+      <p class="guide-intro"><b>操作顺序：</b>右侧图层先点对象层（例如 <code>anchors etc</code>）→ 点“标记”页 → 点某个具体标记 → 在画布点击。切到标记页后，左下角“显示其他地图标记”会自动打开；标记是给世界生成器看的说明，不一定会显示成实体方块。</p>
+
+      <section class="marker-map-case">
+        <h3>案例 A · <code>blacksmith1.json</code>：原版铁匠屋</h3>
+        <div class="marker-map-figure"><img src="docs/official_blacksmith1_markers.png" alt="原版 blacksmith1.json 的 68×43 完整画布，左右两个红色连接口被青色圈标出"></div>
+        <p class="marker-map-caption">原版 68×43，10 个图层。青圈 = Red Connector（在图左右两端）。图里的白字小方块是原版标记图标；打开“显示其他地图标记”后看到的就是这样。</p>
+        <div class="marker-points">
+          <div class="marker-point"><b>① Red Connector · 青圈</b><br><code>anchors etc</code> 对象层：左 <code>(1,31)</code>、右 <code>(66,31)</code> 各 1 个。同色连接口才能互相拼接，放在出入口两侧，把房间和相邻部件接起来。</div>
+          <div class="marker-point"><b>② Air · 清掉原地形</b><br><code>front</code> 层 1716 格、<code>back</code> 层 1121 格。把地牢内本应空着的通道/房间内部和边缘清空，别让原来的泥土、石块或背景堵住。</div>
+          <div class="marker-point"><b>③ Surface + Magic Pink · 处理地表和背景</b><br><code>front</code>/<code>back</code> 各 515 格 Surface 让接触面用当地地表材质；<code>back</code> 425 格 Magic Pink Brush 保留世界生成原本的背景。</div>
+        </div>
+        <p class="marker-map-caption">想直接看图层：<button type="button" class="official-load-btn" data-load-official="blacksmith1">在画布中载入 blacksmith1 官方示例</button>（会替换当前地图，先保存未保存的内容）</p>
+      </section>
+
+      <section class="marker-map-case">
+        <h3>案例 B · <code>cooltree.json</code>：带世界生成条件的树 / 山丘</h3>
+        <div class="marker-map-figure cooltree"><img src="docs/official_cooltree_markers.png" alt="原版 cooltree.json 的 60×48 完整画布：黄色圆圈标出 World Gen Must Contain Solid，青色方框标出 Air Background"></div>
+        <p class="marker-map-caption">原版 60×48，10 个图层。黄圈 = World Gen Must Contain Solid；青色小方框 = World Gen Must Contain Air Background。</p>
+        <div class="marker-points">
+          <div class="marker-point"><b>World Gen Must Contain Solid · 黄圈</b><br><code>anchors etc</code> 对象层 <code>(9,38)</code>、<code>(50,38)</code> 各 1 个。放在山丘底部左右两端：世界生成要确认那里确实有实地，才会把这份地牢放下去。</div>
+          <div class="marker-point"><b>World Gen Must Contain Air Background · 青框</b><br><code>anchors etc</code> 对象层，共 7 个：<code>(49,1) (30,1) (10,1) (10,18) (49,18) (10,34) (49,34)</code>。它们要求这些位置的背景是空的，避免地牢嵌进山体。</div>
+          <div class="marker-point"><b>其他标记一起配合</b><br><code>anchors etc</code> 里也有 7 个 World Gen Must Contain Air；<code>front</code>/<code>back</code> 分别有 239 / 510 格 Surface；<code>back</code> 有 631 格 Magic Pink；<code>objects</code> 里还有 1 个 Biome Tree，让世界生成一棵当地树。</div>
+        </div>
+        <p class="marker-map-caption">想直接看图层：<button type="button" class="official-load-btn" data-load-official="cooltree">在画布中载入 cooltree 官方示例</button>（会替换当前地图，先保存未保存的内容）</p>
+      </section>
+
+      <div class="marker-gallery-head">
+        <h3>更多官方案例：其他标记也有图可看</h3>
+        <p>下面全是原版 <code>dungeons</code> 里的地图实拍缩略图（不是 Arcana 等 Mod）。点“载入地图”会把整张官方地图打开到编辑器，自动显示标记、选中 <code>anchors etc</code> 对象层；可以直接点图层和标记查看。</p>
+      </div>
+      <div class="marker-gallery">
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_volcano1.png" alt="官方 volcano1 地图，带水下边界标记" />
+          <div class="marker-gallery-body"><h4>volcano1.json · 60×90</h4><p><b>看 id 19：</b><code>front</code> 183 格 Underwater Boundary（水下边界）——透明、玩家不能攀爬，但液体能通过。另有 World Gen 条件、Air 和大量 Surface。</p><button type="button" class="official-load-btn" data-load-official="volcano1">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_pitfulloftar1.png" alt="官方 pitfulloftar1 地图，带结构隐形墙和 Biome Item 标记" />
+          <div class="marker-gallery-body"><h4>pitfulloftar1.json · 60×60</h4><p><b>看 id 18 / id 6：</b><code>front</code> 86 格结构隐形墙（不透明、可攀爬）；<code>objects</code> 有 3 个 Biome Item，例如 (19,35)、(41,34)、(45,42)。同一张还有 Air 和 World Gen 条件。</p><button type="button" class="official-load-btn" data-load-official="pitfulloftar1">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_dungeoncrawler2b.png" alt="官方 dungeoncrawler2b 地图，带无保护零重力区域" />
+          <div class="marker-gallery-body"><h4>dungeoncrawler2b.json · 240×75</h4><p><b>看 id 20：</b><code>front</code> 31 格“无保护的无重力区域”，从 (47,65) 一带开始；同一张还有 53 格 Air、Surface、红/绿连接口。</p><button type="button" class="official-load-btn" data-load-official="dungeoncrawler2b">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_mechbayleft.png" alt="官方 mechbayleft 地图，带受保护的零重力区域" />
+          <div class="marker-gallery-body"><h4>mechbayleft.json · 35×35</h4><p><b>看 id 21：</b><code>front</code> 1004 格 Zero G (protected)（受保护的零重力区域），覆盖整个机械舱。和 id 20 的图对比可以看“保护”有无。</p><button type="button" class="official-load-btn" data-load-official="mechbayleft">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_apextestfacility3a.png" alt="官方 apextestfacility3a 地图，带黄绿蓝连接口" />
+          <div class="marker-gallery-body"><h4>apextestfacility3a.json · 180×50</h4><p><b>看 id 13–15：</b><code>objects</code> 里 Yellow (20,9)、Green (79,0)、Blue (151,49) 各 1 个；同图还有 Surface 0 和 Surface 1 两种地表。连接口要同色才能拼。</p><button type="button" class="official-load-btn" data-load-official="apextestfacility3a">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_apexbasetemplate.png" alt="官方 apexbasetemplate 地图，带 Player Start 标记" />
+          <div class="marker-gallery-body"><h4>apexbasetemplate.json · 100×60</h4><p><b>看 id 3：</b><code>anchors etc</code> 的 (12,44) 有 1 个 Player Start，是官方地牢模板给玩家指定的出生点。之前说“没找到官方案例”不准确：那次我只扫了微地牢，这次扫全原版 dungeons 找到了。</p><button type="button" class="official-load-btn" data-load-official="apexbasetemplate">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_boatvault_1.png" alt="官方 boatvault_1 地图，带必须/不得有海洋液体条件" />
+          <div class="marker-gallery-body"><h4>boatvault_1.json · 60×50</h4><p><b>看 id 22 / id 23：</b><code>front</code> (15,30)、(56,30) 是 id 22（必须有海洋液体）；(13,29)、(57,29) 是 id 23（不得有海洋液体）。原版两条短标题相同，选时看 id / 属性。</p><button type="button" class="official-load-btn" data-load-official="boatvault_1">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_burrow2.png" alt="官方 burrow2 地图，带 World Gen Must Contain Solid Background 标记" />
+          <div class="marker-gallery-body"><h4>burrow2.json · 60×80</h4><p><b>看 id 17：</b><code>anchors etc</code> 的 (48,63) 是 World Gen Must Contain Solid Background（背景必须有实体方块）；<code>objects</code> 里还有 35 个 Biome Item，以及 Air / Surface 可看。</p><button type="button" class="official-load-btn" data-load-official="burrow2">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_bountylair1.png" alt="官方 bountylair1 地图，带普通透明边界墙" />
+          <div class="marker-gallery-body"><h4>bountylair1.json · 320×180</h4><p><b>看 id 2：</b><code>front</code> 213 格普通透明边界墙（Boundary）——玩家不能攀爬，用来限制活动范围，且不像 id 19 那样让液体通过。</p><button type="button" class="official-load-btn" data-load-official="bountylair1">载入地图</button></div>
+        </article>
+        <article class="marker-gallery-card">
+          <img src="docs/official_example_lair_shell_big_end3b.png" alt="官方 lair_shell_big_end3b 地图，带可覆盖 Air 标记" />
+          <div class="marker-gallery-body"><h4>lair_shell_big_end3b.json · 166×33</h4><p><b>看 id 11：</b><code>back</code> 层 24 格 Air（Overwritable）——和普通 Air 一样显示绿色区域，区别是它允许覆盖已有内容。</p><button type="button" class="official-load-btn" data-load-official="lair_shell_big_end3b">载入地图</button></div>
+        </article>
+      </div>
+      <p class="marker-map-caption">覆盖检查：24 个标记里，Surface（id 10，surface 2）在本次扫描的原版 <code>dungeons</code> 中没有检出实际使用，所以没有案例图；其余标记都有上方实图或这 10 张缩略图。</p>
+      <details class="marker-cheatsheet">
+        <summary>全部 24 个标记速查表（miscellaneous.json · 点击展开）</summary>
+        <div class="marker-table-wrap">
+          <table class="marker-table">
+            <thead><tr><th>id</th><th>标记 / 真实属性</th><th>什么时候用</th></tr></thead>
+            <tbody>
+              <tr><td>0</td><td>Air <code>clear:true</code></td><td>清空/明确保留空气；地图上显示为淡绿色区域，连通块只画外轮廓。</td></tr>
+              <tr><td>1</td><td>Magic Pink Brush <code>clear:false</code></td><td>放在 back 层：不清除世界生成原本的背景；房间想保留当地自然墙/天空时用。</td></tr>
+              <tr><td>2</td><td>隐形墙 Boundary <code>material:metamaterial:boundary</code></td><td>玩家不能攀爬的透明隐形墙，用来挡路/限定活动范围。</td></tr>
+              <tr><td>3</td><td>Player Start <code>playerstart</code></td><td>玩家进任务/独立关卡时的出生点；原版例子 <code>apexbasetemplate.json</code> 的 <code>anchors etc</code> (12,44)。</td></tr>
+              <tr><td>4</td><td>World Gen Must Contain Air <code>worldGenMustContainAir</code></td><td>放置条件：这一格必须是空气（前景）。</td></tr>
+              <tr><td>5</td><td>World Gen Must Contain Solid <code>worldGenMustContainSolid</code></td><td>放置条件：这一格必须有实体方块（前景常用，案例 B 黄圈）。</td></tr>
+              <tr><td>6</td><td>Biome Item <code>biomeitems</code></td><td>让世界生成在这里放一个该生态的物品。</td></tr>
+              <tr><td>7</td><td>Biome Tree <code>biometree</code></td><td>让世界生成在这里放一棵该生态的树（案例 B objects 里的 Biome Tree）。</td></tr>
+              <tr><td>8</td><td>Surface（surface 0）</td><td>用当前生态的默认地表方块生成这一格（前景或背景由所在层决定）。案例 B 的 Surface 就是这一类。</td></tr>
+              <tr><td>9</td><td>Surface（surface 1）</td><td>同名 Surface 的另一个 variant 值；同样按当前生态生成地表，选哪个值参考官图或保持原图自带的。</td></tr>
+              <tr><td>10</td><td>Surface（surface 2）</td><td>同名 Surface 第 3 个 variant 值；三个条目显示名相同，按 GID 区分。本次扫描的原版 dungeons 中没有检出实际用例。</td></tr>
+              <tr><td>11</td><td>Air (Overwritable) <code>clear:true + allowOverdrawing</code></td><td>同 Air，但允许覆盖已有内容；和普通 Air 一样显示绿色区域。</td></tr>
+              <tr><td>12</td><td>Red Connector <code>connector:255,0,0,255</code></td><td>红色连接口；同色才能拼合（案例 A 青圈的两个门口）。</td></tr>
+              <tr><td>13</td><td>Yellow Connector <code>connector:255,255,0,255</code></td><td>黄色连接口，规则同红色；不同颜色不会接上。</td></tr>
+              <tr><td>14</td><td>Green Connector <code>connector:0,255,0,255</code></td><td>绿色连接口，规则同红色。</td></tr>
+              <tr><td>15</td><td>Blue Connector <code>connector:0,0,255,255</code></td><td>蓝色连接口，规则同红色。</td></tr>
+              <tr><td>16</td><td>World Gen Must Contain Air Background <code>worldGenMustContainAir + layer:back</code></td><td>放置条件：这一格的背景必须是空气（案例 B 的青色小方框）。注意它的内部属性名和 id 4 相同，差别是 layer:back。</td></tr>
+              <tr><td>17</td><td>World Gen Must Contain Solid Background <code>worldGenMustContainSolid + layer:back</code></td><td>放置条件：这一格的背景必须有实体方块；需要背景墙支撑时用。</td></tr>
+              <tr><td>18</td><td>不透明结构隐形墙 <code>material:metamaterial:structure</code></td><td>透光被挡、玩家可以攀爬的隐形墙，用作结构边界。</td></tr>
+              <tr><td>19</td><td>Underwater Boundary <code>material:metamaterial:underwaterBoundary</code></td><td>透明、不能攀爬的隐形墙；液体可以穿过。</td></tr>
+              <tr><td>20</td><td>Zero G（无保护） <code>dungeonid:65525</code></td><td>画出一块无重力区域，不带方块保护。</td></tr>
+              <tr><td>21</td><td>Zero G (protected) <code>dungeonid:65524</code></td><td>无重力区域，并带方块保护。</td></tr>
+              <tr><td>22</td><td>World Gen Must Contain Ocean Liquid <code>worldGenMustContainLiquid</code></td><td>放置条件：这一格必须有海洋液体，用于海岸/水域附近的生成校验。</td></tr>
+              <tr><td>23</td><td>World Gen Must Contain Ocean Liquid（原版短标题重名） <code>worldGenMustNotContainLiquid</code></td><td>真实属性是“不能有海洋液体”！原版两个条目短标题一样，选的时候留意 id 23 / 属性名；它要求该格不能是海洋液体。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="marker-map-caption">数字是 miscellaneous.json 的 tile id；标记在工作区通常放在对象层的 anchors etc，也可以是 back/front 的方块。World Gen 条件只是“生成时的检查”，不等于实体方块；Air / Surface 是会占格的 brush。</p>
+      </details>
+      <p class="guide-note">补充：Player Start 的原版例子在 <code>apexbasetemplate.json</code> 的 <code>anchors etc</code> (12,44)；只做 /placedungeon 展示时不需要它。载入官方示例前请先导入完整资源目录；如果出现缺图，重新导入 bh-tiled 即可。</p>
+      <div class="guide-actions">
+        <button type="button" id="markerGuideCloseBottom" class="primary">知道了</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="logBackdrop" class="guide-backdrop" hidden>
+    <section id="logDialog" class="guide-dialog log-dialog" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+      <div class="guide-head">
+        <div>
+          <span class="guide-kicker">状态 / 资源</span>
+          <h2 id="logTitle">资源日志</h2>
+        </div>
+        <button type="button" id="logClose" class="guide-close" aria-label="关闭日志">×</button>
+      </div>
+      <p class="guide-intro">当前已导入的 Tileset（数量、类型和来源）。导入资源目录、Tileset 或检测 Mod 后会更新。</p>
+      <div id="tilesetInfo" class="tileset-log-list">没有导入资源。可以直接选择 <code>bh-tiled/assets/tilesets</code> 目录。</div>
+      <div class="guide-actions">
+        <button type="button" id="logCloseBottom" class="primary">关闭</button>
+      </div>
+    </section>
+  </div>
+
+  <input id="directoryInput" type="file" webkitdirectory directory multiple hidden />
+  <input id="modInput" type="file" webkitdirectory directory multiple hidden />
+  <input id="tilesetInput" type="file" accept=".json,application/json" multiple hidden />
+  <input id="mapInput" type="file" accept=".json,application/json" hidden />
+  <input id="projectInput" type="file" accept=".json,application/json" hidden />
+
+  <script src="material-defs.js?v=mod64"></script>
+  <script src="material-templates.js?v=mod22"></script>
+<script src="object-volumes.js?v=mod70"></script>
+<script src="object-lights.js?v=mod67"></script>
+<script src="object-containers.js?v=mod71"></script>
+<script src="treasure-pools.js?v=mod69"></script>
+<script src="official-marker-examples.js?v=mod40"></script>
+<script src="object-wires.js?v=mod85"></script>
+<script src="builtin-resources.js?v=mod85"></script>
+<script src="app.mod85.js?v=mod85"></script>
+  <script>
+    (() => {
+      const menus = [...document.querySelectorAll('.menu')];
+      const closeMenus = (except) => menus.forEach((m) => { if (m !== except) m.classList.remove('open'); });
+      menus.forEach((menu) => {
+        const trigger = menu.querySelector('.menu-button');
+        trigger.addEventListener('click', (event) => {
+          event.stopPropagation();
+          closeMenus(menu);
+          menu.classList.toggle('open');
+        });
+        menu.querySelectorAll('.menu-popup button').forEach((item) => {
+          item.addEventListener('click', () => {
+            if (item.hasAttribute('data-help')) {
+              document.getElementById('status').textContent = '快捷键：B 画笔 / E 橡皮 / V 选择 / L 直线 / R 矩形 / F 填充 / I 取色 / G 网格 / Ctrl+Z 撤销 / Ctrl+Y 重做 / 空格拖动平移 / Ctrl+滚轮缩放';
+            } else if (item.dataset.tool) {
+              document.querySelector(`#canvasToolbar [data-tool="${item.dataset.tool}"]`)?.click();
+            } else if (item.dataset.target) {
+              document.getElementById(item.dataset.target)?.click();
+            }
+            closeMenus();
+          });
+        });
+      });
+      document.addEventListener('click', () => closeMenus());
+
+      const mapNameInput = document.getElementById('mapName');
+      const docTabName = document.getElementById('docTabName');
+      const syncTabName = () => { docTabName.textContent = mapNameInput.value || 'my_dungeon.json'; };
+      mapNameInput.addEventListener('input', syncTabName);
+      mapNameInput.addEventListener('change', syncTabName);
+
+      const toolKeys = { b: 'paint', e: 'erase', v: 'select', l: 'line', r: 'rect', f: 'fill', i: 'eyedropper', q: 'inspect' };
+      document.addEventListener('keydown', (event) => {
+        const guideBackdrop = document.getElementById('exportGuideBackdrop');
+        const markerGuideBackdrop = document.getElementById('markerGuideBackdrop');
+        const logBackdrop = document.getElementById('logBackdrop');
+        if ((guideBackdrop && !guideBackdrop.hidden) || (markerGuideBackdrop && !markerGuideBackdrop.hidden) || (logBackdrop && !logBackdrop.hidden)) { if (event.key === 'Escape') (guideBackdrop && !guideBackdrop.hidden ? document.getElementById('exportGuideCancel') : markerGuideBackdrop && !markerGuideBackdrop.hidden ? document.getElementById('markerGuideClose') : document.getElementById('logClose'))?.click(); event.preventDefault(); return; }
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const target = event.target;
+        if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+        const key = event.key.toLowerCase();
+        if (toolKeys[key]) {
+          document.querySelector(`#canvasToolbar [data-tool="${toolKeys[key]}"]`)?.click();
+          event.preventDefault();
+        } else if (key === 'g') {
+          document.getElementById('toggleGridBtn')?.click();
+          event.preventDefault();
+        } else if (key === '0' || key === ' ') {
+          if (key === '0') { document.getElementById('fitCanvasBtn')?.click(); event.preventDefault(); }
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
