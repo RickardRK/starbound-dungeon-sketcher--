@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Starbound Dungeon Sketcher</title>
-  <link rel="stylesheet" href="style.css?v=mod85" />
+  <link rel="stylesheet" href="style.css?v=mod86" />
 </head>
 <body>
   <header class="menubar">
@@ -89,6 +89,7 @@
       <button id="restoreDirBtn" disabled>恢复上次资源</button>
       <button id="importTilesetsBtn">导入 Tileset</button>
       <button id="importMapBtn">打开地图</button>
+      <button id="openShipBtn" title="P0 只读预览：打开 .shipworld 存档，不会修改或写回原文件">打开飞船</button>
       <button id="saveProjectBtn">保存工程</button>
       <button id="loadProjectBtn">打开工程</button>
       <span class="toolbar-sep"></span>
@@ -488,11 +489,51 @@
     </section>
   </div>
 
+  <div id="shipOverlay" class="ship-overlay" hidden>
+    <header class="ship-top">
+      <div class="ship-heading">
+        <span class="ship-badge">P0 只读</span>
+        <strong>飞船存档预览</strong>
+        <span class="ship-file" id="shipFileLabel">未选择 .shipworld</span>
+      </div>
+      <div class="ship-tools">
+        <button id="shipZoomOutBtn" type="button" title="缩小">−</button>
+        <span id="shipZoomLabel" class="ship-zoom-label">—</span>
+        <button id="shipZoomInBtn" type="button" title="放大">＋</button>
+        <button id="shipFitBtn" type="button">适应船体</button>
+        <label class="ship-check"><input id="shipFlipY" type="checkbox" checked /> Y 轴翻转</label>
+        <label class="ship-check"><input id="shipShowBg" type="checkbox" checked /> 背景</label>
+        <label class="ship-check"><input id="shipShowFg" type="checkbox" checked /> 前景</label>
+        <button id="shipCloseBtn" type="button" title="Esc">关闭飞船预览</button>
+      </div>
+    </header>
+    <div class="ship-main">
+      <section class="ship-stage" id="shipStage">
+        <canvas id="shipCanvas" aria-label="shipworld 只读瓦片预览"></canvas>
+        <div id="shipEmpty" class="ship-empty">
+          <strong id="shipEmptyTitle">还没有飞船存档</strong>
+          <p id="shipEmptyText">P0 只读：只解析本地文件，不写回原档。</p>
+          <button id="shipChooseBtn" type="button">选择 .shipworld</button>
+        </div>
+      </section>
+      <aside class="ship-side" id="shipSide">
+        <section class="ship-card"><h3>存档概览</h3><div id="shipSummary" class="ship-pre">尚未载入。</div></section>
+        <section class="ship-card"><h3>瓦片</h3><div id="shipTileInfo" class="ship-pre">—</div></section>
+        <section class="ship-card"><h3>实体</h3><div id="shipEntityInfo" class="ship-pre">—</div></section>
+        <section class="ship-card"><h3>鼠标所在格</h3><div id="shipCellInfo" class="ship-pre">尚未载入飞船。</div></section>
+        <section class="ship-card"><h3>前景材质色块 · Top 12</h3><div id="shipLegend"></div></section>
+        <section class="ship-card ship-notes"><h3>P0 范围</h3><p>只读：不修改、不写回 .shipworld。瓦片是“材质贴图平均色”的色块概览，不是原版逐格贴图渲染；实体只做统计，不绘制在画布上，也不显示线路/碰撞形状。</p></section>
+      </aside>
+    </div>
+    <footer class="ship-foot" id="shipStatus">P0 只读：不会修改或写回 .shipworld。</footer>
+  </div>
+
   <input id="directoryInput" type="file" webkitdirectory directory multiple hidden />
   <input id="modInput" type="file" webkitdirectory directory multiple hidden />
   <input id="tilesetInput" type="file" accept=".json,application/json" multiple hidden />
   <input id="mapInput" type="file" accept=".json,application/json" hidden />
   <input id="projectInput" type="file" accept=".json,application/json" hidden />
+  <input id="shipInput" type="file" accept=".shipworld" hidden />
 
   <script src="material-defs.js?v=mod64"></script>
   <script src="material-templates.js?v=mod22"></script>
@@ -501,9 +542,13 @@
 <script src="object-containers.js?v=mod71"></script>
 <script src="treasure-pools.js?v=mod69"></script>
 <script src="official-marker-examples.js?v=mod40"></script>
-<script src="object-wires.js?v=mod85"></script>
-<script src="builtin-resources.js?v=mod85"></script>
-<script src="app.mod85.js?v=mod85"></script>
+<script src="object-wires.js?v=mod86"></script>
+<script src="builtin-resources.js?v=mod86"></script>
+<script src="ship-material-ids.js?v=mod86"></script>
+<script src="ship-material-colors.js?v=mod86"></script>
+<script src="shipworld.js?v=mod86"></script>
+<script src="app.mod86.js?v=mod86"></script>
+<script src="shipviewer.js?v=mod86"></script>
   <script>
     (() => {
       const menus = [...document.querySelectorAll('.menu')];

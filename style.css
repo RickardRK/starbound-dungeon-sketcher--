@@ -539,3 +539,37 @@ body.pan-mode .statusbar { color: #a7d9ff; }
 body.wire-mode #mapCanvas { cursor: crosshair; }
 body.wire-mode .toolbar button:not(#wireModeBtn) { opacity: .35; pointer-events: none; }
 body.wire-mode .panel button, body.wire-mode .panel input, body.wire-mode .panel textarea, body.wire-mode .panel select { opacity: .45; }
+
+
+/* P0 shipworld read-only viewer */
+.ship-overlay { position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column; background: #11151b; color: var(--text); }
+.ship-overlay[hidden] { display: none !important; }
+.ship-top { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; background: #1b2027; border-bottom: 1px solid #39414c; }
+.ship-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ship-heading strong { font-size: 15px; white-space: nowrap; }
+.ship-badge { display: inline-block; padding: 2px 7px; border: 1px solid #7a6b3c; border-radius: 999px; color: #f0ca73; background: #332c1b; font-size: 11px; white-space: nowrap; }
+.ship-file { color: #9fb1c5; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ship-tools { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+.ship-zoom-label { min-width: 45px; text-align: center; color: #b8c8db; font-variant-numeric: tabular-nums; }
+.ship-check { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: #adbbca; font-size: 11px; }
+.ship-check input { margin: 0; }
+.ship-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
+.ship-stage { position: relative; overflow: hidden; min-width: 0; min-height: 0; background: #0e1520; }
+#shipCanvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#shipCanvas.ship-dragging { cursor: grabbing; }
+.ship-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; background: rgba(10, 15, 23, .88); text-align: center; }
+.ship-empty[hidden] { display: none !important; }
+.ship-empty strong { font-size: 19px; color: #eff6ff; }
+.ship-empty p { max-width: 610px; margin: 0; color: #a6b5c6; white-space: pre-wrap; }
+.ship-side { min-height: 0; overflow: auto; background: #1a1f26; border-left: 1px solid #353f4c; padding: 10px 10px 20px; }
+.ship-card { background: #20262f; border: 1px solid #34404e; border-radius: 5px; padding: 8px 10px; margin-bottom: 8px; }
+.ship-card h3 { margin: 0 0 6px; font-size: 12px; color: #9bc6ff; letter-spacing: .02em; font-weight: 600; }
+.ship-pre { white-space: pre-wrap; line-height: 1.55; color: #c8d5e3; font: 11px/1.55 Consolas, "Microsoft YaHei", monospace; word-break: break-word; }
+.ship-card p { margin: 3px 0; color: #a7b5c5; line-height: 1.5; font-size: 11px; }
+.ship-legend-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 7px; align-items: center; padding: 2px 0; font-size: 11px; }
+.ship-swatch { width: 13px; height: 13px; border: 1px solid #637182; border-radius: 2px; }
+.ship-legend-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d4deea; }
+.ship-legend-row code { font-size: 10px; color: #8ea2b9; }
+.ship-legend-count { color: #f0c67a; font-variant-numeric: tabular-nums; }
+.ship-foot { flex: 0 0 auto; padding: 7px 14px; border-top: 1px solid #323c48; background: #151a20; color: #9fb4ca; font: 11px/1.4 Consolas, "Microsoft YaHei", monospace; overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .ship-main { grid-template-columns: 1fr 310px; } .ship-heading .ship-file { display: none; } }

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'JS mod85'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'JS mod86'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -3481,6 +3481,7 @@ async function saveModCache(files) {
     setStatus('接线模式中：请先退出接线模式（按钮或 Esc），再使用其它编辑。');
   }, true);
   window.addEventListener('keydown', (e) => {
+    if (window.ShipViewer?.isOpen()) return;
     const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName);
     if (e.code === 'Space' && !editing) { state.spaceDown = true; document.body.classList.add('pan-mode'); e.preventDefault(); return; }
     if (state.wireMode) { handleWireModeKeydown(e, editing); return; }

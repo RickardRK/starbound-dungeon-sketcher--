@@ -1,4 +1,4 @@
-# Starbound Dungeon Sketcher · JS mod85 小范围测试版
+# Starbound Dungeon Sketcher · JS mod86 小范围测试版
 
 在浏览器中查看和绘制 Starbound Tiled 地牢地图的本地工具，可导出地图 JSON 和 `.dungeon`。
 
@@ -12,6 +12,7 @@
 
 - **打开普通地图**：点「打开地图」选 `.json`。`.dungeon` 只是包装文件，应打开它同目录的 Tiled 地图 JSON。
 - **打开工程**：「打开工程」仅用于「保存工程」生成的工程文件；普通地图 JSON 请用「打开地图」。
+- **飞船存档（P0 只读）**：点顶部「打开飞船」选 `.shipworld`（BTreeDB5 / World4）。可看 2048×2048 前后景材质色块、缩放/平移、Y 翻转、前景/背景开关、鼠标格材质/碰撞/液体、实体统计和 metadata 摘要。**不会修改或写回原文件**；P0 只显示材质平均色块，不绘制原版逐格贴图/实体/线路，也没有编辑/保存功能。
 - **编辑**：`back / front` 是方块层，`objects` 等是对象层，`anchors etc` 放 World Gen 规则，`air` 放 Air 清除标记。
 - **显示标记**：勾选「显示其他地图标记（Air / Magic Pink）」；加载含标记的地图会自动勾选。Air 对象在对象层，不显示绿色范围时先确认这个勾选。
 - **Air 层**：加载旧地图时，`anchors etc` 等对象层的 Air 会自动迁到 `air` 层。Air 对象只能在 `air` 层放置；背景层空白或 Air 清除标记会清掉原地形，想保留原世界背景请用 Magic Pink Brush。
@@ -23,7 +24,7 @@
 
 - 这是测试版：编辑前请备份原文件。
 - 选区只支持矩形拖框（没有椭圆、套索、魔棒）。
-- `.shipworld` 不支持。
+- `.shipworld` 目前只有 P0 只读预览：无写回/编辑，实体只统计不绘制；支持原版 BTreeDB5 / World4 格式。
 - 连线模式仅支持两点直线 polyline；不模拟通电。
 - 高级对象/属性 JSON 可以手填，但不保证字段语义校验。
 - 仅按 1.4.4 / OpenStarbound 0.1.14 做过测试。
