@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod274** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod275** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -535,3 +535,8 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 ### mod274 fix: pasted ObjectEntity clones must not keep source wire connections
 - Audit found shipCopyPickedObject raw VJ includes inputWireNodes/outputWireNodes connections; shipPasteObjectEntityAt cloned them unchanged, so a new copy could carry dangling/duplicate wire references to the original's neighbors. New `shipClearCopiedObjectWires(copy)` retains node slot counts but resets every copied slot to `{state:false,connections:[]}` before append/validation writeback. Source entity/bytes untouched; palette-created fresh objects were already empty.
 - test-beta-features.mjs now 43/43: selected wired fixture ObjectEntity, sanitized raw clone keeps input/output slot lengths, clears every state/connection, and original raw still has its connections. Still pending vanilla creature catalogs/sprites, catalog creation, structured per-type editors, dungeon creatures, Mods.
+
+
+### mod275 fix: moving Monster/ItemDrop samples must keep their decoded sprite binding
+- Custom fixture art aliases are keyed by type|name@x,y; moving an entity changes x/y and would otherwise lose its real sprite and fall back to a marker. New `shipPreserveEntityArtOnMove(e,oldX,oldY,newX,newY)` copies the old decoded binding to the new coordinate alias before redraw. Called by non-object move (same/cross sector) and advanced raw JSON data apply when positions change. Clone aliases now normalize name to lowercase matching shipCustomArtEntry.
+- test-beta-features.mjs now 44/44: picks fixture Monster punchy, moves via inspector values + move button to fractional new position, verifies new coordinate has same img binding, undo restores old position. Still pending full vanilla catalogs/sprites/new-by-catalog, structured editors, dungeon creatures, Mods.

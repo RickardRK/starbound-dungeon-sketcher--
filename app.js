@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.8'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.9'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {

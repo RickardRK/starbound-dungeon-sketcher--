@@ -224,6 +224,13 @@
   function shipDirectiveDef(e) { return e && e.type === 'ObjectEntity' ? shipCustomArtEntry(e) : null; }
   function shipMonsterArtDef(e) { return e && e.type === 'MonsterEntity' ? shipCustomArtEntry(e) : null; }
   function shipItemDropArtDef(e) { return e && e.type === 'ItemDropEntity' ? shipCustomArtEntry(e) : null; }
+  function shipPreserveEntityArtOnMove(e, oldX, oldY, newX, newY) {
+    if (!e || (e.type !== 'MonsterEntity' && e.type !== 'ItemDropEntity')) return;
+    const probe = { ...e, x: oldX, y: oldY }, def = e.type === 'MonsterEntity' ? shipMonsterArtDef(probe) : shipItemDropArtDef(probe);
+    if (!def) return;
+    if (!autoArtBindings) autoArtBindings = {};
+    autoArtBindings[e.type + '|' + String(e.name || '').toLowerCase() + '@' + newX + ',' + newY] = JSON.parse(JSON.stringify(def));
+  }
   function preloadShipObjectArt() {
     if (!ship || !window.STARBOUND_SHIP_OBJECT_ART?.objects) return;
     for (const e of ship.entities || []) {
@@ -494,8 +501,10 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       const oldSector = e.sectorKey, oldSlot = e.slot;
       const before = captureShipEntitySnapshot();
       try {
+        const oldX = e.x, oldY = e.y;
         const r = await window.ShipWorldEdit.moveEntityToSector(shipSourceBytes, oldSector, oldSlot, x, y);
         shipSourceBytes = r.bytes; e.x = x; e.y = y;
+        shipPreserveEntityArtOnMove(e, oldX, oldY, x, y);
         if (!r.sameSector) {
           const others = ship.entities.filter((z) => z.sectorKey === oldSector && z !== e).sort((a, b) => a.slot - b.slot);
           others.forEach((z, i) => { z.slot = i; z.sectorCount = others.length; });
@@ -572,10 +581,11 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     let data; try { data = JSON.parse(ta?.value || ''); } catch (err) { if (st) st.textContent = `JSON 语法错误：${err.message || err}`; return false; }
     const before = captureShipEntitySnapshot();
     try {
+      const oldX = e.x, oldY = e.y;
       const r = await window.ShipWorldEdit.replaceEntityData(shipSourceBytes, e.sectorKey, e.slot, e.type, data);
       shipSourceBytes = r.bytes;
       const p = e.type === 'MonsterEntity' ? data.movementState?.position : e.type === 'NpcEntity' ? data.movementController?.position : e.type === 'VehicleEntity' ? data.state?.movement?.position : data.position;
-      if (Array.isArray(p)) { e.x = Number(p[0]); e.y = Number(p[1]); }
+      if (Array.isArray(p)) { e.x = Number(p[0]); e.y = Number(p[1]); shipPreserveEntityArtOnMove(e, oldX, oldY, e.x, e.y); }
       buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); pushShipEntityHistory(before);
       if (st) st.textContent = `已应用 ${e.type.replace(/Entity$/, '')} 的 data JSON；已写入内存副本，Ctrl+Z 可撤销。`;
       setShipStatus(`已更新 ${e.type.replace(/Entity$/, '')} ${e.name || '(无名)'} 的原始 data。`);
@@ -1084,8 +1094,8 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       const d = copy.data, summary = { type: r.type, name: v.label || d.name || d.type || '', x, y, direction: '', orientationIndex: null, interactive: !!d.interactive, uniqueId: typeof d.uniqueId === 'string' ? d.uniqueId : '', inputWireNodes: [], outputWireNodes: [], sectorKey: r.toSectorKey, slot: r.toSlot, sectorCount: dest.length + 1 };
       // Cloned sample creatures keep the editor-side decoded sprite binding of the copied sample.
       // (The actual game derives creature sprites from its own catalog; this is only viewer/export art.)
-      if (v.art && v.art.kind === 'monster' && r.type === 'MonsterEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['MonsterEntity|' + summary.name + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
-      if (v.art && v.art.kind === 'itemdrop' && r.type === 'ItemDropEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['ItemDropEntity|' + summary.name + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
+      if (v.art && v.art.kind === 'monster' && r.type === 'MonsterEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['MonsterEntity|' + String(summary.name || '').toLowerCase() + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
+      if (v.art && v.art.kind === 'itemdrop' && r.type === 'ItemDropEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['ItemDropEntity|' + String(summary.name || '').toLowerCase() + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
       ship.entities.push(summary); pickedEntity = summary; pickCandidates = [summary]; shipSelectedEntities = [summary]; shipTileSelection = null; buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); preloadShipObjectArt(); scheduleDraw(); pushShipEntityHistory(before);
       byId('shipEntityEditStatus').textContent = `已粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本 → sector ${r.toSectorKey} slot ${r.toSlot}；Ctrl+Z 可撤销。`;
       setShipStatus(`已在 (${x}, ${y}) 粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本。`);
@@ -2998,6 +3008,7 @@ async function openShipView() {
     undoEdit: undoShipEdit, redoEdit: redoShipEdit,
     pickEntityByTypeForTest: (type) => { const e = ship.entities.find((x) => x.type === type && !['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(x.type) === false); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
     copyPicked: shipCopyPickedObject, duplicatePicked: shipDuplicatePickedEntity,
+    movePicked: shipMovePickedEntity,
     getCreatureArtDef: (type, x, y, name) => { const e = { type, x, y, name: name || '' }; return type === 'MonsterEntity' ? (shipMonsterArtDef(e) ? JSON.parse(JSON.stringify(shipMonsterArtDef(e))) : null) : type === 'ItemDropEntity' ? (shipItemDropArtDef(e) ? JSON.parse(JSON.stringify(shipItemDropArtDef(e))) : null) : null; },
     sanitizeObjectCloneForTest: (v) => shipClearCopiedObjectWires(JSON.parse(JSON.stringify(v))).data,
     startRenderExport: startShipRenderExport, cancelRenderExportSelection: cancelShipRenderExportSelection, renderExportCanvas: shipRenderExportCanvas, openRenderExportDialog: openShipRenderExportDialog,
