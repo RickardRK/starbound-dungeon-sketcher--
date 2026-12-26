@@ -354,14 +354,14 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     }
     const raw = e.monsterRenderLayer || e.itemRenderLayer || e.renderLayer || '';
     if (raw && window.DungeonDebug && DungeonDebug.parseEntityRenderLayerValue) return DungeonDebug.parseEntityRenderLayerValue(raw);
-    return (e.type === 'MonsterEntity' ? 12 : 15) * 134217728;
+    return (e.type === 'VehicleEntity' ? 9 : e.type === 'NpcEntity' ? 13 : e.type === 'StagehandEntity' ? 16 : e.type === 'MonsterEntity' ? 12 : 15) * 134217728;
   }
   function shipEntityDrawOrder() {
     if (shipEntityOrderCache && shipEntityOrderCache.ship === ship) return shipEntityOrderCache.items;
     if (!ship || !Array.isArray(ship.entities)) return [];
     const items = [];
     for (let i = 0; i < ship.entities.length; i++) {
-      const e = ship.entities[i]; if (e.type !== 'ObjectEntity' && e.type !== 'MonsterEntity' && e.type !== 'ItemDropEntity') continue;
+      const e = ship.entities[i]; if (!['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(e.type)) continue;
       items.push({ e, layer: shipEntityRenderLayer(e), order: i });
     }
     // Same-layer tie: ship.entities storage-array order. Verified against OSB
@@ -427,12 +427,17 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       const topWorldY = e.y + dd.fh / 16;
       return { x: view.ox + (e.x - dd.fw / 16) * s, y: view.oy + (view.flipY ? H - topWorldY : topWorldY) * s, w: dd.fw * s / 8, h: dd.fh * s / 8 };
     }
+    if (e.type === 'NpcEntity' || e.type === 'StagehandEntity' || e.type === 'VehicleEntity') {
+      if (!view.showEntities) return null;
+      const size = s >= 2.5 ? 5 : (s >= 1 ? 4 : 3), wx = Number(e.x), wy = Number(e.y), sy = view.flipY ? H - wy : wy;
+      return { x: view.ox + wx * s - size / 2, y: view.oy + sy * s - size / 2, w: size, h: size };
+    }
     return null;
   }
   function shipEntityHitCandidatesAt(px, py) {
     const arr = shipEntityDrawOrder(), out = [];
     for (let i = arr.length - 1; i >= 0; i--) {
-      const e = arr[i].e; if (e.type !== 'ObjectEntity' && e.type !== 'MonsterEntity' && e.type !== 'ItemDropEntity') continue;
+      const e = arr[i].e; if (!['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(e.type)) continue;
       const r = shipEntityScreenRect(e);
       if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) out.push(e);
     }
@@ -447,8 +452,9 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     const e = pickedEntity, arr = shipEntityDrawOrder(); let di = -1; for (let i = 0; i < arr.length; i++) if (arr[i].e === e) { di = i; break; }
     el.textContent = `${String(e.type || '').replace(/Entity$/, '')} ${e.name || '(无名)'}\nx ${Number(e.x).toFixed(3)}, y ${Number(e.y).toFixed(3)} · layer ${shipEntityRenderLayer(e)}\nsector ${e.sectorKey || '?'} · slot ${e.slot ?? '?'} / ${e.sectorCount ?? '?'} · drawIndex ${di}\n同层画序: ${shipOrderModeLabel(shipOrderOverrideOf(e))}`;
     if (shipSelectedEntities.length > 1) el.textContent = `已选 ${shipSelectedEntities.length} 个实体（主选 ${e.name || '(无名)'}；Ctrl+单击增减）\n` + el.textContent;
-    if (ex && document.activeElement !== ex) ex.value = String(Math.round(e.x)); if (ey && document.activeElement !== ey) ey.value = String(Math.round(e.y));
-    const isObj = e.type === 'ObjectEntity'; if (mv) mv.disabled = !isObj; if (del) { del.disabled = false; del.textContent = shipSelectedEntities.length > 1 ? `删除选中 (${shipSelectedEntities.length})` : '删除实体'; } if (cp) cp.disabled = !isObj; if (dup) dup.disabled = !isObj;
+    if (ex && document.activeElement !== ex) ex.value = String(e.type === 'ObjectEntity' ? Math.round(e.x) : Number(Number(e.x).toFixed(4))); if (ey && document.activeElement !== ey) ey.value = String(e.type === 'ObjectEntity' ? Math.round(e.y) : Number(Number(e.y).toFixed(4)));
+    const isObj = e.type === 'ObjectEntity', movableType = isObj || ['MonsterEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity', 'ItemDropEntity'].includes(e.type);
+    if (mv) mv.disabled = !movableType; if (del) { del.disabled = false; del.textContent = shipSelectedEntities.length > 1 ? `删除选中 (${shipSelectedEntities.length})` : '删除实体'; } if (cp) cp.disabled = !movableType; if (dup) dup.disabled = !movableType;
     if (card) card.hidden = !isObj; if (ap) ap.disabled = !isObj;
     if (isObj) {
       const dir = byId('shipEntityDirection'), ori = byId('shipEntityOrientation'), nm = byId('shipEntityName'), inter = byId('shipEntityInteractive');
@@ -463,7 +469,7 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     let next = hits[0] || null;
     if (opts.cycle && pickedEntity) { const i = hits.indexOf(pickedEntity); if (i >= 0) next = hits[(i + 1) % hits.length]; }
     if (opts.toggle) {
-      if (!next) { setShipStatus('这里没有可选的实体（Object / Monster / ItemDrop）。'); return 0; }
+      if (!next) { setShipStatus('这里没有可选的实体（Object / Monster / NPC / Stagehand / Vehicle / ItemDrop）。'); return 0; }
       shipTileSelection = null; const idx = shipSelectedEntities.indexOf(next);
       if (idx >= 0) { shipSelectedEntities.splice(idx, 1); pickedEntity = shipSelectedEntities.includes(pickedEntity) ? pickedEntity : (shipSelectedEntities[0] || null); pickCandidates = pickedEntity ? [pickedEntity] : []; }
       else { shipSelectedEntities.push(next); pickedEntity = next; pickCandidates = hits; }
@@ -1144,7 +1150,7 @@ function drawEntityMarkers() {
     const sel = byId('shipOrderPick'); if (!sel) return;
     const prev = sel.value;
     const at = pickedEntity && pickCandidates.length ? pickCandidates : (hover ? (entityByCell.get(`${hover.x},${hover.y}`) || []) : []);
-    const ents = at.filter((e) => e.type === 'ObjectEntity' || e.type === 'MonsterEntity' || e.type === 'ItemDropEntity');
+    const ents = at.filter((e) => ['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(e.type));
     sel.replaceChildren();
     if (!ents.length) {
       const o = document.createElement('option'); o.value = ''; o.textContent = ship ? '(鼠标移到有实体的格子；选择工具点击可选实体)' : '(尚未载入飞船)'; sel.append(o); sel.disabled = true;
@@ -2354,6 +2360,14 @@ function resetSceneFgCanvas(cw, ch, dpr) {
   }
   function shipExportEntitiesPass(oc, rect, mult, match) {
     const H = ship.height, s = 8 * mult, outW = oc.canvas.width, outH = oc.canvas.height;
+    const marker = (e) => {
+      if (!view.showEntities) return;
+      const size = Math.max(4, Math.floor(s * 0.62)), wx = Number(e.x), wy = Number(e.y), sy = view.flipY ? H - wy : wy;
+      const x = Math.round((wx - rect.x0) * s - size / 2), y = Math.round((sy - rect.y0) * s - size / 2);
+      if (x + size <= 0 || y + size <= 0 || x >= outW || y >= outH) return;
+      oc.save(); oc.fillStyle = entityColor(e.type) || '#ffffff'; oc.fillRect(x, y, size, size);
+      oc.lineWidth = Math.max(1, mult * 0.5); oc.strokeStyle = 'rgba(7,16,26,0.9)'; oc.strokeRect(x + .5, y + .5, size - 1, size - 1); oc.restore();
+    };
     for (const it of shipEntityDrawOrder()) {
       if (!match(it.layer)) continue;
       const e = it.e;
@@ -2383,8 +2397,8 @@ function resetSceneFgCanvas(cw, ch, dpr) {
         oc.restore();
       } else if (e.type === 'MonsterEntity') {
         if (!view.showEntities) continue;
-        const dd = shipMonsterArtDef(e); if (!dd) continue;
-        const img = objectArtImages.get(dd.img); if (!img || !img.complete || !img.naturalWidth) continue;
+        const dd = shipMonsterArtDef(e); if (!dd) { marker(e); continue; }
+        const img = objectArtImages.get(dd.img); if (!img || !img.complete || !img.naturalWidth) { marker(e); continue; }
         const msc = Number(dd.scale) > 0 ? Number(dd.scale) : 1, fw = dd.fw, fh = dd.fh, tw = fw * mult * msc, th = fh * mult * msc;
         const mox = Number(dd.offsetX) || 0, moy = Number(dd.offsetY) || 0;
         const topWorldY = e.y + moy * msc + fh / 16 * msc, sy = view.flipY ? H - topWorldY : topWorldY;
@@ -2394,12 +2408,14 @@ function resetSceneFgCanvas(cw, ch, dpr) {
         else oc.drawImage(img, 0, 0, fw, fh, x, y, tw, th);
       } else if (e.type === 'ItemDropEntity') {
         if (!view.showEntities) continue;
-        const dd = shipItemDropArtDef(e); if (!dd) continue;
-        const img = objectArtImages.get(dd.img); if (!img || !img.complete || !img.naturalWidth) continue;
+        const dd = shipItemDropArtDef(e); if (!dd) { marker(e); continue; }
+        const img = objectArtImages.get(dd.img); if (!img || !img.complete || !img.naturalWidth) { marker(e); continue; }
         const fw = dd.fw, fh = dd.fh, tw = fw * mult, th = fh * mult, topWorldY = e.y + fh / 16, sy = view.flipY ? H - topWorldY : topWorldY;
         const x = (e.x - fw / 16 - rect.x0) * s, y = (sy - rect.y0) * s;
         if (x + tw <= 0 || y + th <= 0 || x >= outW || y >= outH) continue;
         oc.drawImage(img, 0, 0, fw, fh, x, y, tw, th);
+      } else if (e.type === 'NpcEntity' || e.type === 'StagehandEntity' || e.type === 'VehicleEntity') {
+        marker(e);
       }
     }
   }
@@ -2938,6 +2954,7 @@ async function openShipView() {
     getWireUiState: () => ({ mode: shipWireMode, pending: shipWirePending ? shipWireNodeSummary(shipWirePending) : '', selected: shipWireSelected || '', busy: shipWireBusy }),
     getRenderExportUiState: () => ({ mode: shipRenderExportMode, rect: shipRenderExportRect ? { ...shipRenderExportRect } : null, dialogOpen: !!window.StarboundRenderExport?.isOpen() }),
     undoEdit: undoShipEdit, redoEdit: redoShipEdit,
+    pickEntityByTypeForTest: (type) => { const e = ship.entities.find((x) => x.type === type && !['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(x.type) === false); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
     startRenderExport: startShipRenderExport, cancelRenderExportSelection: cancelShipRenderExportSelection, renderExportCanvas: shipRenderExportCanvas, openRenderExportDialog: openShipRenderExportDialog,
     getCollectShipLights: () => collectShipLights(),
     setLightPreview: (on, time) => { shipShowLightPreview = !!on; if (time === 'day' || time === 'night') shipLightPreviewTime = time; syncShipLightPreviewControls(); scheduleDraw(); return { on: shipShowLightPreview, time: shipLightPreviewTime }; }

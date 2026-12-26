@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod270** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod271** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -512,3 +512,9 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - Ship entity clipboard generalized from Object-only to Object + creature entities. `Ctrl+C` on existing Monster/NPC/Stagehand/Vehicle/ItemDrop captures raw VJ; `Ctrl+V` at hover or “复制到旁格” appends a NEW entity clone. Non-empty uniqueId and NpcEntity receive fresh generated unique ids to avoid duplicate identities; null stays null. New summary is inserted, selection/order caches updated, object-art preload invoked, tile/entity snapshot supports Ctrl+Z/Ctrl+Y.
 - test-beta-features.mjs now 38/38: direct append tests for all five raw fixture types verify persisted type and position fields (plus Monster spawnPosition); UI clipboard path clones NPC with a different non-empty uniqueId and undo removes it.
 - Still NOT implemented: creating a completely new NPC/monster from a vanilla catalog without an existing sample, full per-type property editor, general monster/NPC/vehicle/stagehand/item sprites beyond existing fixture custom art/fallback markers, dungeon-side creature authoring/export, Mod adaptation. Cloning NpcEntity requires evaluation in-game (new uniqueId is generated from the same hex helper as ObjectEntity; semantics of every NPC type are not guaranteed).
+
+
+### mod271 make existing non-Object entities actually selectable/editable/export-visible
+- Ship entity draw order now includes NpcEntity, StagehandEntity, VehicleEntity (in addition to Object/Monster/ItemDrop); hit testing gives colored-marker screen rects for these three so canvas click/Shift-cycle/selection works; pick info enables Move/Copy/Duplicate for all five existing non-object types with fractional world coordinate display; order picker includes them too.
+- Ship render export now draws colored fallback entity markers for Npc/Stagehand/Vehicle and for Monster/ItemDrop without complete dedicated art, so creatures are present in transparent PNG output even before vanilla sprite catalogs exist. These are explicitly editor placeholders, not original sprites.
+- test-beta-features.mjs now 40/40: added UI enablement checks for five types after selecting existing fixture entities, and transparent export alpha check around NPC marker. Still not done: real original sprite atlases/animations for all monsters/NPCs, creating by catalog without sample, dungeon creatures, full property editors, Mods.
