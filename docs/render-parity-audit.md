@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod271** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod272** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -518,3 +518,9 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - Ship entity draw order now includes NpcEntity, StagehandEntity, VehicleEntity (in addition to Object/Monster/ItemDrop); hit testing gives colored-marker screen rects for these three so canvas click/Shift-cycle/selection works; pick info enables Move/Copy/Duplicate for all five existing non-object types with fractional world coordinate display; order picker includes them too.
 - Ship render export now draws colored fallback entity markers for Npc/Stagehand/Vehicle and for Monster/ItemDrop without complete dedicated art, so creatures are present in transparent PNG output even before vanilla sprite catalogs exist. These are explicitly editor placeholders, not original sprites.
 - test-beta-features.mjs now 40/40: added UI enablement checks for five types after selecting existing fixture entities, and transparent export alpha check around NPC marker. Still not done: real original sprite atlases/animations for all monsters/NPCs, creating by catalog without sample, dungeon creatures, full property editors, Mods.
+
+
+### mod272 cloned Monster/ItemDrop samples inherit editor-side decoded art binding
+- `shipCopyPickedObject` captures the selected Monster/ItemDrop's decoded art def (`shipMonsterArtDef`/`shipItemDropArtDef`) into clipboard metadata `art`.
+- `shipPasteCreatureClipboardAt` registers an `autoArtBindings[type|name@x,y]` alias for cloned Monster/ItemDrop at the new coordinates before preloading, so the clone renders with the same actual sprite pixels in preview and transparent export (not just a colored marker). Game derives real art from its own catalog; this alias is only viewer/export cache and is not written to shipworld.
+- test-beta-features.mjs now 41/41: duplicated fixture Monster punchy at +1 x inherits non-null art def with img/fw and undo removes entity count back to original. Still only works for samples that already have decoded art (fixture custom bindings); no general vanilla monster/itemdrop sprite catalog yet, NPC/Stagehand/Vehicle remain markers, dungeon/Mods pending.

@@ -574,7 +574,10 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     if (!['ObjectEntity', 'MonsterEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity', 'ItemDropEntity'].includes(e.type)) { setShipStatus(`暂不支持复制 ${e.type}。`); return false; }
     try {
       const vj = await window.ShipWorldEdit.readEntitySlot(shipSourceBytes, e.sectorKey, e.slot);
-      shipObjectClipboard = { name: vj.name, version: vj.version, label: e.name || '', data: JSON.parse(JSON.stringify(vj.data)) };
+      let art = null;
+      if (e.type === 'MonsterEntity') { const d = shipMonsterArtDef(e); if (d) art = { kind: 'monster', def: JSON.parse(JSON.stringify(d)) }; }
+      else if (e.type === 'ItemDropEntity') { const d = shipItemDropArtDef(e); if (d) art = { kind: 'itemdrop', def: JSON.parse(JSON.stringify(d)) }; }
+      shipObjectClipboard = { name: vj.name, version: vj.version, label: e.name || '', art, data: JSON.parse(JSON.stringify(vj.data)) };
       shipClipboardKind = vj.name === 'ObjectEntity' ? 'object' : 'entity'; updateShipEntityClipboardStatus();
       setShipStatus(`已复制 ${vj.name.replace(/Entity$/, '')} ${e.name || '(无名)'} 到实体剪贴板；鼠标移到目标格按 Ctrl+V 粘贴新副本。`);
       return true;
@@ -1046,6 +1049,10 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       const dest = ship.entities.filter((z) => z.sectorKey === r.toSectorKey);
       dest.forEach((z) => { z.sectorCount = dest.length + 1; });
       const d = copy.data, summary = { type: r.type, name: v.label || d.name || d.type || '', x, y, direction: '', orientationIndex: null, interactive: !!d.interactive, uniqueId: typeof d.uniqueId === 'string' ? d.uniqueId : '', inputWireNodes: [], outputWireNodes: [], sectorKey: r.toSectorKey, slot: r.toSlot, sectorCount: dest.length + 1 };
+      // Cloned sample creatures keep the editor-side decoded sprite binding of the copied sample.
+      // (The actual game derives creature sprites from its own catalog; this is only viewer/export art.)
+      if (v.art && v.art.kind === 'monster' && r.type === 'MonsterEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['MonsterEntity|' + summary.name + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
+      if (v.art && v.art.kind === 'itemdrop' && r.type === 'ItemDropEntity') { if (!autoArtBindings) autoArtBindings = {}; autoArtBindings['ItemDropEntity|' + summary.name + '@' + x + ',' + y] = JSON.parse(JSON.stringify(v.art.def)); }
       ship.entities.push(summary); pickedEntity = summary; pickCandidates = [summary]; shipSelectedEntities = [summary]; shipTileSelection = null; buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); preloadShipObjectArt(); scheduleDraw(); pushShipEntityHistory(before);
       byId('shipEntityEditStatus').textContent = `已粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本 → sector ${r.toSectorKey} slot ${r.toSlot}；Ctrl+Z 可撤销。`;
       setShipStatus(`已在 (${x}, ${y}) 粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本。`);
@@ -2955,6 +2962,8 @@ async function openShipView() {
     getRenderExportUiState: () => ({ mode: shipRenderExportMode, rect: shipRenderExportRect ? { ...shipRenderExportRect } : null, dialogOpen: !!window.StarboundRenderExport?.isOpen() }),
     undoEdit: undoShipEdit, redoEdit: redoShipEdit,
     pickEntityByTypeForTest: (type) => { const e = ship.entities.find((x) => x.type === type && !['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(x.type) === false); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
+    copyPicked: shipCopyPickedObject, duplicatePicked: shipDuplicatePickedEntity,
+    getCreatureArtDef: (type, x, y, name) => { const e = { type, x, y, name: name || '' }; return type === 'MonsterEntity' ? (shipMonsterArtDef(e) ? JSON.parse(JSON.stringify(shipMonsterArtDef(e))) : null) : type === 'ItemDropEntity' ? (shipItemDropArtDef(e) ? JSON.parse(JSON.stringify(shipItemDropArtDef(e))) : null) : null; },
     startRenderExport: startShipRenderExport, cancelRenderExportSelection: cancelShipRenderExportSelection, renderExportCanvas: shipRenderExportCanvas, openRenderExportDialog: openShipRenderExportDialog,
     getCollectShipLights: () => collectShipLights(),
     setLightPreview: (on, time) => { shipShowLightPreview = !!on; if (time === 'day' || time === 'night') shipLightPreviewTime = time; syncShipLightPreviewControls(); scheduleDraw(); return { on: shipShowLightPreview, time: shipLightPreviewTime }; }
