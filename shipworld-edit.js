@@ -294,6 +294,27 @@
     const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
     return { bytes, type: vj.name, toSectorKey, toSlot, sectorCount: toSlot + 1, oldByteLength: inputBytes.length, newByteLength: bytes.length };
   }
+  // Advanced editor: replace the entire data object of one existing entity while keeping its
+  // VersionedJson type/version and slot fixed. Position presence is validated for known types.
+  async function replaceEntityData(inputBytes, sectorKeyHex, slot, expectedType, newData) {
+    const global = typeof window !== 'undefined' ? window : globalThis;
+    if (!newData || typeof newData !== 'object' || Array.isArray(newData)) throw new Error('data 必须是 JSON 对象');
+    const db = new global.ShipWorldLib.BTreeDB5(inputBytes); if (db.name !== 'World4') throw new Error('不是 World4');
+    const entries = global.ShipWorldWriter.collectEntries(db), oi = entries.findIndex((e) => keyHex(e.key) === sectorKeyHex); if (oi < 0) throw new Error(`找不到 entity sector ${sectorKeyHex}`);
+    const raw = await global.ShipWorldLib.inflateZlib(entries[oi].value), r = new global.ShipWorldLib.Reader(raw), n = r.varint();
+    if (!Number.isInteger(slot) || slot < 0 || slot >= n) throw new Error(`slot ${slot} 越界（${n}）`);
+    const spans = []; for (let i = 0; i < n; i++) { const s = r.pos; global.ShipWorldLib.readVersionedJSON(r); spans.push([s, r.pos]); }
+    const vs = spans[slot][0], ve = spans[slot][1], vj = global.ShipWorldLib.readVersionedJSON(new global.ShipWorldLib.Reader(raw, vs));
+    if (expectedType && vj.name !== expectedType) throw new Error(`实体类型不匹配：当前 ${vj.name}，期望 ${expectedType}`);
+    const probe = JSON.parse(JSON.stringify(vj)); probe.data = JSON.parse(JSON.stringify(newData));
+    if (probe.name !== 'ObjectEntity') setStoredEntityPositionFields(probe, ...(() => { const d = newData, p = probe.name === 'MonsterEntity' ? d.movementState?.position : probe.name === 'NpcEntity' ? d.movementController?.position : probe.name === 'VehicleEntity' ? d.state?.movement?.position : d.position; if (!Array.isArray(p) || p.length < 2 || !Number.isFinite(Number(p[0])) || !Number.isFinite(Number(p[1]))) throw new Error(`${probe.name} data 缺少有效坐标字段`); return [Number(p[0]), Number(p[1])]; })());
+    vj.data = JSON.parse(JSON.stringify(newData));
+    const enc = encodeVersionedJSON(vj), out = new Uint8Array(raw.length - (ve - vs) + enc.length);
+    out.set(raw.subarray(0, vs), 0); out.set(enc, vs); out.set(raw.subarray(ve), vs + enc.length);
+    entries[oi].value = await deflateZlib(out);
+    const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
+    return { bytes, type: vj.name, oldByteLength: inputBytes.length, newByteLength: bytes.length };
+  }
   async function readEntitySlot(inputBytes, sectorKeyHex, slot) {
     const global = typeof window !== 'undefined' ? window : globalThis;
     const db = new global.ShipWorldLib.BTreeDB5(inputBytes); if (db.name !== 'World4') throw new Error('不是 World4');
@@ -487,7 +508,7 @@
     const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
     return { bytes, cleared: before, hadField: had, oldByteLength: inputBytes.length, newByteLength: bytes.length };
   }
-  global.ShipWorldEdit = { applyTileEdits, parseTileSector, tileKey, keyHex, deflateZlib, encodeVersionedJSON, setShipLevel, readPlayerEntity, playerShipSummary, editPlayerShipFields, applyEntitySectorOrders, deleteEntitySlot, setObjectEntityTilePosition, moveObjectEntityToSector, appendObjectEntity, appendEntity, setObjectEntityProperties, setObjectEntityWireNodes, setEntityPosition, moveEntityToSector, readEntitySlot, clearCentralBackground, clearStructureBlocks, deleteCentralBackgroundField };
+  global.ShipWorldEdit = { applyTileEdits, parseTileSector, tileKey, keyHex, deflateZlib, encodeVersionedJSON, setShipLevel, readPlayerEntity, playerShipSummary, editPlayerShipFields, applyEntitySectorOrders, deleteEntitySlot, setObjectEntityTilePosition, moveObjectEntityToSector, appendObjectEntity, appendEntity, replaceEntityData, setObjectEntityProperties, setObjectEntityWireNodes, setEntityPosition, moveEntityToSector, readEntitySlot, clearCentralBackground, clearStructureBlocks, deleteCentralBackgroundField };
 
 
 

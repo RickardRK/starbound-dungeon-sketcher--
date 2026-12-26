@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod272** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod273** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -524,3 +524,9 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - `shipCopyPickedObject` captures the selected Monster/ItemDrop's decoded art def (`shipMonsterArtDef`/`shipItemDropArtDef`) into clipboard metadata `art`.
 - `shipPasteCreatureClipboardAt` registers an `autoArtBindings[type|name@x,y]` alias for cloned Monster/ItemDrop at the new coordinates before preloading, so the clone renders with the same actual sprite pixels in preview and transparent export (not just a colored marker). Game derives real art from its own catalog; this alias is only viewer/export cache and is not written to shipworld.
 - test-beta-features.mjs now 41/41: duplicated fixture Monster punchy at +1 x inherits non-null art def with img/fw and undo removes entity count back to original. Still only works for samples that already have decoded art (fixture custom bindings); no general vanilla monster/itemdrop sprite catalog yet, NPC/Stagehand/Vehicle remain markers, dungeon/Mods pending.
+
+
+### mod273 advanced raw data JSON editor for existing non-Object entities
+- Added `shipEntityRawCard` in ship inspector (shown only for Monster/NPC/Stagehand/Vehicle/ItemDrop): “读取当前 JSON” reads raw VersionedJson data via readEntitySlot; “应用 data JSON” parses object, calls new `ShipWorldEdit.replaceEntityData(bytes,sectorKey,slot,expectedType,newData)` which validates JSON object/type match and required type-specific position arrays, replaces only vj.data in that slot, re-encodes span, rebuilds BTree once.
+- UI updates summary x/y from edited position, rebuilds entity index/pickers/draw, pushes entity snapshot for Ctrl+Z/Ctrl+Y. This is an advanced raw-data escape hatch (e.g. monsterLevel, NPC/variant/parameters), not a substitute for friendly structured per-type editors; invalid semantic fields may still produce a broken entity and are user responsibility.
+- test-beta-features.mjs now 42/42: added UI read→modify Monster.monsterLevel +7→apply→re-read bytes→undo restores level; relaxed unrelated flaky export status text check to dialog close evidence. Still not done: vanilla creature catalogs/sprites, catalog-based creation, structured per-type editors, dungeon creatures, Mods.

@@ -446,16 +446,16 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
   function updateShipPickInfo() {
     const el = byId('shipEntityPickInfo'); if (!el) return;
     const ex = byId('shipEntityX'), ey = byId('shipEntityY'), mv = byId('shipEntityMoveBtn'), del = byId('shipEntityDeleteBtn'), cp = byId('shipEntityCopyBtn'), dup = byId('shipEntityDuplicateBtn');
-    const card = byId('shipEntityPropsCard'), ap = byId('shipEntityApplyProps');
+    const card = byId('shipEntityPropsCard'), ap = byId('shipEntityApplyProps'), rawCard = byId('shipEntityRawCard');
     if (!ship) { el.textContent = '尚未载入飞船。'; return; }
-    if (!pickedEntity) { el.textContent = '未选中实体。用选择工具 (V) 在物体/实体图层点击对象。'; if (ex) ex.value = ''; if (ey) ey.value = ''; if (mv) mv.disabled = true; if (del) del.disabled = true; if (cp) cp.disabled = true; if (dup) dup.disabled = true; if (card) card.hidden = true; if (ap) ap.disabled = true; return; }
+    if (!pickedEntity) { el.textContent = '未选中实体。用选择工具 (V) 在物体/实体图层点击对象。'; if (ex) ex.value = ''; if (ey) ey.value = ''; if (mv) mv.disabled = true; if (del) del.disabled = true; if (cp) cp.disabled = true; if (dup) dup.disabled = true; if (card) card.hidden = true; if (rawCard) rawCard.hidden = true; if (ap) ap.disabled = true; return; }
     const e = pickedEntity, arr = shipEntityDrawOrder(); let di = -1; for (let i = 0; i < arr.length; i++) if (arr[i].e === e) { di = i; break; }
     el.textContent = `${String(e.type || '').replace(/Entity$/, '')} ${e.name || '(无名)'}\nx ${Number(e.x).toFixed(3)}, y ${Number(e.y).toFixed(3)} · layer ${shipEntityRenderLayer(e)}\nsector ${e.sectorKey || '?'} · slot ${e.slot ?? '?'} / ${e.sectorCount ?? '?'} · drawIndex ${di}\n同层画序: ${shipOrderModeLabel(shipOrderOverrideOf(e))}`;
     if (shipSelectedEntities.length > 1) el.textContent = `已选 ${shipSelectedEntities.length} 个实体（主选 ${e.name || '(无名)'}；Ctrl+单击增减）\n` + el.textContent;
     if (ex && document.activeElement !== ex) ex.value = String(e.type === 'ObjectEntity' ? Math.round(e.x) : Number(Number(e.x).toFixed(4))); if (ey && document.activeElement !== ey) ey.value = String(e.type === 'ObjectEntity' ? Math.round(e.y) : Number(Number(e.y).toFixed(4)));
     const isObj = e.type === 'ObjectEntity', movableType = isObj || ['MonsterEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity', 'ItemDropEntity'].includes(e.type);
     if (mv) mv.disabled = !movableType; if (del) { del.disabled = false; del.textContent = shipSelectedEntities.length > 1 ? `删除选中 (${shipSelectedEntities.length})` : '删除实体'; } if (cp) cp.disabled = !movableType; if (dup) dup.disabled = !movableType;
-    if (card) card.hidden = !isObj; if (ap) ap.disabled = !isObj;
+    if (card) card.hidden = !isObj; if (rawCard) rawCard.hidden = isObj || !movableType; if (ap) ap.disabled = !isObj;
     if (isObj) {
       const dir = byId('shipEntityDirection'), ori = byId('shipEntityOrientation'), nm = byId('shipEntityName'), inter = byId('shipEntityInteractive');
       if (dir && document.activeElement !== dir) dir.value = e.direction === 'right' ? 'right' : 'left';
@@ -559,6 +559,28 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       byId('shipEntityPropsStatus').textContent = '已应用 Object 参数；内存字节已改；Ctrl+Z 可撤销。';
       setShipStatus(`已更新 Object ${name} 参数：direction=${direction} orientation=${orientationIndex} interactive=${interactive}`);
     } catch (err) { byId('shipEntityPropsStatus').textContent = `参数应用失败：${err.message || err}`; }
+  }
+  async function shipLoadRawEntityJson() {
+    const e = pickedEntity, ta = byId('shipEntityRawJson'), st = byId('shipEntityRawStatus');
+    if (!e || e.type === 'ObjectEntity') { if (st) st.textContent = '请选择一个非 Object 实体。'; return false; }
+    try { const vj = await window.ShipWorldEdit.readEntitySlot(shipSourceBytes, e.sectorKey, e.slot); if (ta) ta.value = JSON.stringify(vj.data, null, 2); if (st) st.textContent = `已读取 ${e.type} 原始 data（${e.sectorKey} slot ${e.slot}）。`; return true; }
+    catch (err) { if (st) st.textContent = `读取失败：${err.message || err}`; return false; }
+  }
+  async function shipApplyRawEntityJson() {
+    const e = pickedEntity, ta = byId('shipEntityRawJson'), st = byId('shipEntityRawStatus');
+    if (!e || e.type === 'ObjectEntity') { if (st) st.textContent = '请选择一个非 Object 实体。'; return false; }
+    let data; try { data = JSON.parse(ta?.value || ''); } catch (err) { if (st) st.textContent = `JSON 语法错误：${err.message || err}`; return false; }
+    const before = captureShipEntitySnapshot();
+    try {
+      const r = await window.ShipWorldEdit.replaceEntityData(shipSourceBytes, e.sectorKey, e.slot, e.type, data);
+      shipSourceBytes = r.bytes;
+      const p = e.type === 'MonsterEntity' ? data.movementState?.position : e.type === 'NpcEntity' ? data.movementController?.position : e.type === 'VehicleEntity' ? data.state?.movement?.position : data.position;
+      if (Array.isArray(p)) { e.x = Number(p[0]); e.y = Number(p[1]); }
+      buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); pushShipEntityHistory(before);
+      if (st) st.textContent = `已应用 ${e.type.replace(/Entity$/, '')} 的 data JSON；已写入内存副本，Ctrl+Z 可撤销。`;
+      setShipStatus(`已更新 ${e.type.replace(/Entity$/, '')} ${e.name || '(无名)'} 的原始 data。`);
+      return true;
+    } catch (err) { if (st) st.textContent = `应用失败：${err.message || err}`; return false; }
   }
   function updateShipEntityClipboardStatus() {
     const el = byId('shipEntityClipboardStatus'); if (!el) return;
@@ -2795,6 +2817,8 @@ async function openShipView() {
   const shipEntityMoveBtn = byId('shipEntityMoveBtn'); if (shipEntityMoveBtn) shipEntityMoveBtn.onclick = shipMovePickedEntity;
   const shipEntityDeleteBtn = byId('shipEntityDeleteBtn'); if (shipEntityDeleteBtn) shipEntityDeleteBtn.onclick = shipDeletePickedEntity;
   const shipEntityApplyPropsBtn = byId('shipEntityApplyProps'); if (shipEntityApplyPropsBtn) shipEntityApplyPropsBtn.onclick = shipApplyObjectProperties;
+  const shipEntityRawLoadBtn = byId('shipEntityRawLoad'); if (shipEntityRawLoadBtn) shipEntityRawLoadBtn.onclick = shipLoadRawEntityJson;
+  const shipEntityRawApplyBtn = byId('shipEntityRawApply'); if (shipEntityRawApplyBtn) shipEntityRawApplyBtn.onclick = shipApplyRawEntityJson;
   const shipEntityCopyBtn = byId('shipEntityCopyBtn'); if (shipEntityCopyBtn) shipEntityCopyBtn.onclick = shipCopyPickedObject;
   const shipEntityDuplicateBtn = byId('shipEntityDuplicateBtn'); if (shipEntityDuplicateBtn) shipEntityDuplicateBtn.onclick = shipDuplicatePickedEntity;
   updateShipEntityClipboardStatus();
