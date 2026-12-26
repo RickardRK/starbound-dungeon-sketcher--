@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod266** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod267** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -483,3 +483,11 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - Ship export: `shipRenderExportCanvas(rect,scale)` renders screen-space rect in current view.flipY direction onto fresh transparent canvas. Structure background overlays first if 原版背景 visible; background/foreground use real original templates at export scale when 原版贴图 on and mapped (fallback average color only for unmapped cells or textures off); entities interleaved below/above foreground using `shipEntityDrawOrder`; objects only if 物体 visible, Monster/ItemDrop only if 实体 visible; waits up to 12 s for pending object art before drawing. Grid/collision/symmetry/wire/light/structure magenta diagnostics excluded. No dark base fill.
 - Tests: `test-ship-strict-placement.mjs` 37/37 + persisted-writeback e2e (mod265, still green after mod266). New `test-beta-features.mjs` 32/32, 0 runtime exceptions: ship wire nodes/read existing connections/create both raw endpoints/undo-redo/delete; shared light renderer glow; profiles; ship collect lights/toggle day-night; ship transparent/object-only/hidden-all pixel alpha stats; scale; dialog dims/cancel/confirm blob; dungeon synthetic builtin objects → real wire polyline props + export migration + modal/delete; dungeon lights collect; textured transparent export, hidden back/front behavior and 2× scale. Optional `BETA_QA_DIR` writes visual QA PNGs; not part of distribution.
 - Residual beta risks: new features are verified headless only, not in live OSB; light preview is approximate as disclosed; huge exports beyond size guard need smaller rect/scale; ship export waits for art but missing/mod art may be skipped as in normal viewer fallback; dungeon export matches editor renderer/OSB generation-order model, not a live screenshot.
+
+
+### mod267 vanilla Object catalog completeness (first step of all-legal-objects / creatures work)
+- Audit found ship-object-templates.js had 2865 entries while object-volumes.js/art had 2879 names. The 14 missing legal vanilla objects were filename≠objectName definitions: apexsecuritycamera, apexturret, cultistchestlarge, plantdesklamp, arcadegame, spawnerapex/avian/chef/floran/glitch/guard/human/hylotl/wizard.
+- Generated ship-object-template-supplement.js from the real vanilla .object JSON for those 14 definitions and merge it into STARBOUND_SHIP_OBJECT_TEMPLATES at load (before placement constraints / app use). All templates now have matching extracted orientation volumes (0 missing by case-insensitive name).
+- Regenerated object-light-profiles.js from the complete 2879-template catalog: 597 light profiles.
+- Dungeon builtin tilesets already expose all 2879 vanilla object names; invalid duplicate tileset entries are a Tiled metadata issue and are not the only entry for a legal object.
+- test-beta-features.mjs now 34/34: added catalog checks templates=2879, volumes=2879, missing templates=0, dungeon object names=2879. Object support is catalog/data complete for vanilla; per-object live placement of every one of the 5412 orientations is still not exhaustively OSB-tested. NPC/Monster/Stagehand/Vehicle/etc. creature creation/editing remains the next implementation phase.
