@@ -1,0 +1,242 @@
+[
+ {
+  "key": "swansongaf@181,1041",
+  "name": "swansongaf",
+  "pos": [
+   181,
+   1041
+  ],
+  "size": [
+   140,
+   64
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 86
+ },
+ {
+  "key": "swansongaf@219,1041",
+  "name": "swansongaf",
+  "pos": [
+   219,
+   1041
+  ],
+  "size": [
+   140,
+   64
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 86
+ },
+ {
+  "key": "swansongaf@221,1065",
+  "name": "swansongaf",
+  "pos": [
+   221,
+   1065
+  ],
+  "size": [
+   140,
+   64
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 86
+ },
+ {
+  "key": "protectorateposter2@301,1048",
+  "name": "protectorateposter2",
+  "pos": [
+   301,
+   1048
+  ],
+  "size": [
+   65,
+   65
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 114
+ },
+ {
+  "key": "swansongaf@304,1041",
+  "name": "swansongaf",
+  "pos": [
+   304,
+   1041
+  ],
+  "size": [
+   140,
+   64
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 712
+ },
+ {
+  "key": "swansongaf@341,1041",
+  "name": "swansongaf",
+  "pos": [
+   341,
+   1041
+  ],
+  "size": [
+   140,
+   64
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 86
+ },
+ {
+  "key": "apexarmchair@374,1040",
+  "name": "apexarmchair",
+  "pos": [
+   374,
+   1040
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ },
+ {
+  "key": "swansongaf@399,1106",
+  "name": "swansongaf",
+  "pos": [
+   399,
+   1106
+  ],
+  "size": [
+   15,
+   17
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 9
+ },
+ {
+  "key": "bathroomtrashquest@404,1101",
+  "name": "bathroomtrashquest",
+  "pos": [
+   404,
+   1101
+  ],
+  "size": [
+   16,
+   30
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 18
+ },
+ {
+  "key": "apexdonotenter@422,1105",
+  "name": "apexdonotenter",
+  "pos": [
+   422,
+   1105
+  ],
+  "size": [
+   33,
+   41
+  ],
+  "alphaMin": 254,
+  "alphaMax": 255,
+  "unique": 154
+ },
+ {
+  "key": "protectoratetentacle2@460,1089",
+  "name": "protectoratetentacle2",
+  "pos": [
+   460,
+   1089
+  ],
+  "size": [
+   73,
+   33
+  ],
+  "alphaMin": 0,
+  "alphaMax": 0,
+  "unique": 2409
+ },
+ {
+  "key": "apexarmchair@880,978",
+  "name": "apexarmchair",
+  "pos": [
+   880,
+   978
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ },
+ {
+  "key": "apexarmchair@888,978",
+  "name": "apexarmchair",
+  "pos": [
+   888,
+   978
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ },
+ {
+  "key": "apexarmchair@867,994",
+  "name": "apexarmchair",
+  "pos": [
+   867,
+   994
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ },
+ {
+  "key": "apexarmchair@883,994",
+  "name": "apexarmchair",
+  "pos": [
+   883,
+   994
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ },
+ {
+  "key": "apexarmchair@875,994",
+  "name": "apexarmchair",
+  "pos": [
+   875,
+   994
+  ],
+  "size": [
+   32,
+   63
+  ],
+  "alphaMin": 0,
+  "alphaMax": 255,
+  "unique": 20
+ }
+]

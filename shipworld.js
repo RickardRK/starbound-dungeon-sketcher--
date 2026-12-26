@@ -37,6 +37,20 @@
     return { name, version, data };
   }
 
+  // Yield to the browser task queue without the timer clamp used by setTimeout(0).
+  let shipYieldChannel = null, shipYieldResolvers = [];
+  function yieldToUI() {
+    try { if (global.scheduler && typeof global.scheduler.yield === 'function') return global.scheduler.yield(); } catch (_) {}
+    if (typeof MessageChannel === 'function') {
+      if (!shipYieldChannel) {
+        shipYieldChannel = new MessageChannel();
+        shipYieldChannel.port1.onmessage = () => { const q = shipYieldResolvers; shipYieldResolvers = []; for (const r of q) r(); };
+      }
+      return new Promise((resolve) => { shipYieldResolvers.push(resolve); shipYieldChannel.port2.postMessage(0); });
+    }
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
   // Stream-like cursor over a leaf chain. Keys, varints and values may cross into the next leaf block.
   class BTreeLeafCursor {
     constructor(db, block) { this.db = db; this.block = block; this.pos = db.blockOffset(block) + 2; }
@@ -144,8 +158,8 @@
 
   const MATERIAL_IDS = global.SHIP_MATERIAL_IDS || {};
   const ENGINE_META = { 65535: 'Empty', 65534: 'Null', 65533: 'Structure', 65532: 'Biome5', 65531: 'Biome4', 65530: 'Biome3', 65529: 'Biome2', 65528: 'Biome1', 65527: 'Biome', 65526: 'Boundary', 65500: 'ObjectSolid', 65501: 'ObjectPlatform' };
-  function materialName(id) { return MATERIAL_IDS[id] || ENGINE_META[id] || `? #${id}`; }
-  function materialKnown(id) { return !!(MATERIAL_IDS[id] || ENGINE_META[id]); }
+  function materialName(id) { return (global.ShipMaterialCatalog && global.ShipMaterialCatalog.name(id)) || MATERIAL_IDS[id] || ENGINE_META[id] || `? #${id}`; }
+  function materialKnown(id) { return !!(global.ShipMaterialCatalog && global.ShipMaterialCatalog.name(id)) || !!(MATERIAL_IDS[id] || ENGINE_META[id]); }
   function isRealMaterial(id) { return id < 65000; }
   function isVisibleMaterial(id) { return id !== 65535 && id !== 65534; }
 
@@ -182,10 +196,13 @@
       playerStart: Array.isArray(md.playerStart) && md.playerStart.length === 2 && md.playerStart.every((v) => typeof v === 'number') ? [md.playerStart[0], md.playerStart[1]] : null,
       spawningEnabled: md.spawningEnabled === true,
       protectedDungeonIds: Array.isArray(md.protectedDungeonIds) ? md.protectedDungeonIds.length : 0,
+      protectedDungeonIdValues: Array.isArray(md.protectedDungeonIds) ? md.protectedDungeonIds.map((v) => Number(v)) : [],
       dungeonIdGravity: Array.isArray(md.dungeonIdGravity) ? md.dungeonIdGravity.slice() : null,
       worldTemplateSize: md.worldTemplate && Array.isArray(md.worldTemplate.size) ? md.worldTemplate.size.slice() : null,
-      centralStructure: cs && Array.isArray(cs.region) ? { region: cs.region.slice(), foregroundBlocks: Array.isArray(cs.foregroundBlocks) ? cs.foregroundBlocks.length : 0, backgroundBlocks: Array.isArray(cs.backgroundBlocks) ? cs.backgroundBlocks.length : 0, objects: Array.isArray(cs.objects) ? cs.objects.length : 0, anchorPosition: Array.isArray(cs.anchorPosition) ? cs.anchorPosition.slice() : null, shipUpgrades: cs.config && cs.config.shipUpgrades ? cs.config.shipUpgrades : null } : null
+      centralStructure: cs && Array.isArray(cs.region) ? { region: cs.region.slice(), foregroundBlocks: Array.isArray(cs.foregroundBlocks) ? cs.foregroundBlocks.length : 0, backgroundBlocks: Array.isArray(cs.backgroundBlocks) ? cs.backgroundBlocks.length : 0, objects: Array.isArray(cs.objects) ? cs.objects.length : 0, anchorPosition: Array.isArray(cs.anchorPosition) ? cs.anchorPosition.slice() : null, shipUpgrades: cs.config && cs.config.shipUpgrades ? cs.config.shipUpgrades : null } : null,
+      shipProps: (() => { const wp = md.worldProperties || {}; return { fu_byos: wp.fu_byos === true, species: typeof wp['ship.species'] === 'string' ? wp['ship.species'] : null, level: Number.isFinite(Number(wp['ship.level'])) ? Number(wp['ship.level']) : null }; })()
     };
+    if (summary.centralStructure && Array.isArray(cs.backgroundOverlays)) summary.centralStructure.backgroundOverlays = cs.backgroundOverlays.map(o => ({ image:o.image, min:Array.isArray(o.min) ? o.min.slice() : null, fullbright:!!o.fullbright }));
     // Do not retain the giant worldProperties / metadata object after summarizing.
     const metadataVersion = metaVJ.version;
 
@@ -193,14 +210,21 @@
     const fg = new Uint16Array(total); fg.fill(65535);
     const bg = new Uint16Array(total); bg.fill(65535);
     const collision = new Uint8Array(total), liquid = new Uint8Array(total), dungeonId = new Uint16Array(total); dungeonId.fill(65535);
+    const fgHue = new Uint8Array(total), fgColorVariant = new Uint8Array(total), bgHue = new Uint8Array(total), bgColorVariant = new Uint8Array(total);
+    const fgMod = new Uint16Array(total), bgMod = new Uint16Array(total); fgMod.fill(65535); bgMod.fill(65535);
     const fgCounts = new Uint32Array(65536), bgCounts = new Uint32Array(65536), collCounts = new Uint32Array(256);
     let fgNonEmpty = 0, bgNonEmpty = 0, fgReal = 0, bgReal = 0, visibleCells = 0, liquidCells = 0;
     const bounds = { minX: width, minY: height, maxX: -1, maxY: -1 }, realBounds = { minX: width, minY: height, maxX: -1, maxY: -1 };
     let tileCellsDecoded = 0, badRegions = [], rootSourceCount = 0;
     const tileGenerationCounts = {}, tileVersionCounts = {};
-    for (let ri = 0; ri < tileKeys.length; ri++) {
-      const rk = tileKeys[ri];
-      let data; try { data = await inflateZlib(db.getBytes(rk.key)); } catch (e) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: String(e.message || e) }); continue; }
+    const TILE_BATCH = 16;
+    for (let batchStart = 0; batchStart < tileKeys.length; batchStart += TILE_BATCH) {
+      const batchKeys = tileKeys.slice(batchStart, batchStart + TILE_BATCH);
+      const batchData = await Promise.all(batchKeys.map(async (rk) => { try { return await inflateZlib(db.getBytes(rk.key)); } catch (e) { return e; } }));
+      for (let bi = 0; bi < batchKeys.length; bi++) {
+      const ri = batchStart + bi;
+      const rk = batchKeys[bi]; const data = batchData[bi];
+      if (!(data instanceof Uint8Array)) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: String(data && data.message || data) }); continue; }
       const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
       let gen, tileVer, pos;
       try { const pr = new Reader(data); gen = pr.varint(); tileVer = pr.varint(); pos = pr.pos; } catch (e) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: `sector 头 ${e.message || e}` }); continue; }
@@ -208,12 +232,15 @@
       if (tileVer < 416 || tileVer > 418) { badRegions.push({ rx: rk.rx, ry: rk.ry, error: `tileSerializationVersion ${tileVer} 不支持` }); continue; }
       const bx = rk.rx * 32, by = rk.ry * 32;
       const rfg = new Uint16Array(1024), rbg = new Uint16Array(1024), rcol = new Uint8Array(1024), rliq = new Uint8Array(1024), rdung = new Uint16Array(1024);
+      const rfgHue = new Uint8Array(1024), rfgColor = new Uint8Array(1024), rbgHue = new Uint8Array(1024), rbgColor = new Uint8Array(1024);
+      const rfgMod = new Uint16Array(1024), rbgMod = new Uint16Array(1024);
       let regionRoots = 0, regionOk = true, regionError = '';
       try {
         for (let j = 0; j < 1024; j++) {
           const o = pos;
           if (o + 29 > data.length) throw new Error(`第 ${j} 格越界`);
           rfg[j] = dv.getUint16(o, false); rbg[j] = dv.getUint16(o + 7, false); rcol[j] = data[o + 24]; rliq[j] = data[o + 14]; rdung[j] = dv.getUint16(o + 25, false);
+          rfgHue[j] = data[o + 2]; rfgColor[j] = data[o + 3]; rfgMod[j] = dv.getUint16(o + 4, false); rbgHue[j] = data[o + 9]; rbgColor[j] = data[o + 10]; rbgMod[j] = dv.getUint16(o + 11, false);
           pos = o + 29;
           if (tileVer >= 417) pos += 1; // biomeTransition
           if (tileVer < 418) pos += 1;
@@ -233,6 +260,8 @@
         if (x >= width || y >= height) continue;
         const idx = y * width + x;
         fg[idx] = f; bg[idx] = b; collision[idx] = rcol[j]; liquid[idx] = rliq[j]; dungeonId[idx] = rdung[j];
+        fgHue[idx] = rfgHue[j]; fgColorVariant[idx] = rfgColor[j]; bgHue[idx] = rbgHue[j]; bgColorVariant[idx] = rbgColor[j];
+        fgMod[idx] = rfgMod[j]; bgMod[idx] = rbgMod[j];
         fgCounts[f]++; bgCounts[b]++; collCounts[rcol[j]]++;
         if (f !== 65535) fgNonEmpty++; if (b !== 65535) bgNonEmpty++;
         if (isRealMaterial(f)) fgReal++; if (isRealMaterial(b)) bgReal++;
@@ -246,16 +275,64 @@
         }
       }
       tileCellsDecoded += 1024;
-      if ((ri & 15) === 15) { onProgress({ phase: 'tiles', value: ri + 1, total: tileKeys.length, text: `解压 tile 区域 ${ri + 1}/${tileKeys.length}` }); await new Promise((r) => setTimeout(r, 0)); }
+      if ((ri & 127) === 127) { onProgress({ phase: 'tiles', value: ri + 1, total: tileKeys.length, text: `解压 tile 区域 ${ri + 1}/${tileKeys.length}` }); await yieldToUI(); }
+      }
     }
     onProgress({ phase: 'tiles', value: tileKeys.length, total: tileKeys.length, text: `tile 区域完成 ${tileKeys.length}` });
     if (bounds.maxX < 0) { bounds.minX = 0; bounds.minY = 0; bounds.maxX = width - 1; bounds.maxY = height - 1; }
     if (realBounds.maxX < 0) { realBounds.minX = bounds.minX; realBounds.minY = bounds.minY; realBounds.maxX = bounds.maxX; realBounds.maxY = bounds.maxY; }
+    const tileElapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+    const deferEntities = options.deferEntities === true;
 
+    let entities = null, entityStats = null, entityElapsedMs = 0;
+    if (!deferEntities) {
+      const e0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const er = await readShipEntities(db, entityKeys, onProgress);
+      entities = er.entities; entityStats = er.entityStats; entityElapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - e0;
+    }
+    onProgress({ phase: 'done', value: 1, total: 1, text: '完成' });
+    const usedRealMaterialIds = [];
+    for (let id = 0; id < 65000; id++) if (fgCounts[id] || bgCounts[id]) usedRealMaterialIds.push(id);
+    const doc = {
+      fileName: options.fileName || '', byteLength: bytes.length,
+      bytes: undefined,
+      header: { name: db.name, blockSize: db.blockSize, keySize: db.keySize, rootBlock: db.rootBlock, useOtherRoot: db.useOtherRoot },
+      keyCounts, keyTotal: rawKeys.length,
+      width, height, metadataVersion, metadata: summary,
+      tileRegionCount: tileKeys.length, entityRegionCount: entityKeys.length, tileCellsDecoded, tileBadRegions: badRegions,
+      tileVersionCounts, tileGenerationCounts, rootSourceCount,
+      fg, bg, collision, liquid, dungeonId, fgHue, fgColorVariant, bgHue, bgColorVariant, fgMod, bgMod, bounds, realBounds,
+      stats: { fgNonEmpty, bgNonEmpty, fgReal, bgReal, visibleCells, liquidCells, collCounts: Array.from(collCounts), badRegions: badRegions.length },
+      fgTop: topEntries(fgCounts, 24), bgTop: topEntries(bgCounts, 24), fgKnownCounts: topEntries(fgCounts, 0).filter((e) => e.known).length,
+      usedRealMaterialIds,
+      entityStats, entities, entityDeferred: deferEntities, entityElapsedMs, tileElapsedMs,
+      elapsedMs: tileElapsedMs + entityElapsedMs
+    };
+    if (deferEntities) Object.defineProperty(doc, '_entitySource', { value: { bytes, entityKeys }, enumerable: false, configurable: true });
+    if (summary.shipProps) {
+      const r = summary.centralStructure && summary.centralStructure.region;
+      summary.shipProps.vanillaStructure = !summary.shipProps.fu_byos && !!(r && bounds.minX >= r[0] && bounds.minY >= r[1] && bounds.maxX <= r[2] && bounds.maxY <= r[3]);
+    }
+    return doc;
+  }
+
+  async function readShipEntities(db, entityKeys, onProgress = () => {}) {
     onProgress({ phase: 'entities', value: 0, total: entityKeys.length, text: '解析实体…' });
     const entityTypes = {}, entityNames = {}; let entityTotal = 0, entityError = 0, entityNamesMissing = 0;
+    const entities = []; let entityWithPosition = 0;
+    const cloneWireNodes = (value) => {
+      if (!Array.isArray(value)) return [];
+      return value.map((node) => ({
+        state: !!(node && node.state),
+        connections: Array.isArray(node?.connections) ? node.connections.map((conn) => {
+          const loc = Array.isArray(conn?.[0]) ? conn[0] : [0, 0];
+          return [[Number(loc[0]) || 0, Number(loc[1]) || 0], Number(conn?.[1]) || 0];
+        }) : []
+      }));
+    };
     for (let ei = 0; ei < entityKeys.length; ei++) {
       const ek = entityKeys[ei]; let data;
+      const sectorKeyHex = Array.from(ek.key, x => x.toString(16).padStart(2, '0')).join('');
       try { data = await inflateZlib(db.getBytes(ek.key)); } catch (e) { entityError++; continue; }
       try {
         const reader = new Reader(data); const n = reader.varint();
@@ -264,29 +341,41 @@
           const d = v.data && typeof v.data === 'object' ? v.data : {};
           let name = typeof d.name === 'string' ? d.name : null;
           if (!name && d.parameters && typeof d.parameters === 'object' && typeof d.parameters.name === 'string') name = d.parameters.name;
+          if (!name) {
+            if (type === 'NpcEntity') name = d.npcVariant?.typeName || d.npcVariant?.humanoidIdentity?.name || null;
+            else if (type === 'MonsterEntity') name = d.monsterVariant?.type || null;
+            else if (type === 'StagehandEntity') name = d.type || null;
+            else if (type === 'ItemDropEntity') name = d.item?.name || d.item?.content?.name || null;
+          }
           if (!name) { name = null; entityNamesMissing++; }
           const key = name || '(no name)'; entityNames[key] = (entityNames[key] || 0) + 1; entityTotal++;
+          let px = null, py = null;
+          const arrPos = Array.isArray(d.tilePosition) ? d.tilePosition
+            : (Array.isArray(d.position) ? d.position
+              : (type === 'NpcEntity' && Array.isArray(d.movementController?.position) ? d.movementController.position
+                : (type === 'MonsterEntity' && Array.isArray(d.movementState?.position) ? d.movementState.position
+                  : (type === 'VehicleEntity' && Array.isArray(d.state?.movement?.position) ? d.state.movement.position : null))));
+          if (arrPos && arrPos.length >= 2 && Number.isFinite(Number(arrPos[0])) && Number.isFinite(Number(arrPos[1]))) {
+            px = Number(arrPos[0]); py = Number(arrPos[1]); entityWithPosition++;
+          }
+          entities.push({ type, name: name || '', x: px, y: py, direction: typeof d.direction === 'string' ? d.direction : '', orientationIndex: Number.isFinite(Number(d.orientationIndex)) ? Number(d.orientationIndex) : null, interactive: !!d.interactive, uniqueId: typeof d.uniqueId === 'string' ? d.uniqueId : '', inputWireNodes: cloneWireNodes(d.inputWireNodes), outputWireNodes: cloneWireNodes(d.outputWireNodes), sectorKey: sectorKeyHex, slot: i, sectorCount: n });
         }
       } catch (e) { entityError++; }
-      if ((ei & 31) === 31) { onProgress({ phase: 'entities', value: ei + 1, total: entityKeys.length, text: `解析实体区域 ${ei + 1}/${entityKeys.length}` }); await new Promise((r) => setTimeout(r, 0)); }
+      if ((ei & 31) === 31) { onProgress({ phase: 'entities', value: ei + 1, total: entityKeys.length, text: `解析实体区域 ${ei + 1}/${entityKeys.length}` }); await yieldToUI(); }
     }
     const entityTop = Object.entries(entityNames).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, count]) => ({ name, count }));
-    onProgress({ phase: 'done', value: 1, total: 1, text: '完成' });
-    return {
-      fileName: options.fileName || '', byteLength: bytes.length,
-      bytes: undefined,
-      header: { name: db.name, blockSize: db.blockSize, keySize: db.keySize, rootBlock: db.rootBlock, useOtherRoot: db.useOtherRoot },
-      keyCounts, keyTotal: rawKeys.length,
-      width, height, metadataVersion, metadata: summary,
-      tileRegionCount: tileKeys.length, entityRegionCount: entityKeys.length, tileCellsDecoded, tileBadRegions: badRegions,
-      tileVersionCounts, tileGenerationCounts, rootSourceCount,
-      fg, bg, collision, liquid, dungeonId, bounds, realBounds,
-      stats: { fgNonEmpty, bgNonEmpty, fgReal, bgReal, visibleCells, liquidCells, collCounts: Array.from(collCounts), badRegions: badRegions.length },
-      fgTop: topEntries(fgCounts, 24), bgTop: topEntries(bgCounts, 24), fgKnownCounts: topEntries(fgCounts, 0).filter((e) => e.known).length,
-      entityStats: { total: entityTotal, types: Object.entries(entityTypes).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })), topNames: entityTop, missingName: entityNamesMissing, errors: entityError, regionCount: entityKeys.length },
-      elapsedMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0
-    };
+    return { entities, entityStats: { total: entityTotal, withPosition: entityWithPosition, types: Object.entries(entityTypes).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })), topNames: entityTop, missingName: entityNamesMissing, errors: entityError, regionCount: entityKeys.length } };
   }
 
-  global.ShipWorldLib = { BTreeDB5, BTreeLeafCursor, Reader, readVersionedJSON, inflateZlib, loadShipWorld, materialName, materialKnown, isRealMaterial, isVisibleMaterial };
+  async function loadShipEntities(doc, options = {}) {
+    if (!doc || !doc.entityDeferred || !doc._entitySource) return doc;
+    const { bytes, entityKeys } = doc._entitySource; const db = new BTreeDB5(bytes); const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const er = await readShipEntities(db, entityKeys, typeof options.onProgress === 'function' ? options.onProgress : () => {});
+    doc.entities = er.entities; doc.entityStats = er.entityStats; doc.entityDeferred = false;
+    doc.entityElapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0; doc.elapsedMs = doc.tileElapsedMs + doc.entityElapsedMs;
+    delete doc._entitySource;
+    return doc;
+  }
+
+  global.ShipWorldLib = { BTreeDB5, BTreeLeafCursor, Reader, readVersionedJSON, inflateZlib, loadShipWorld, loadShipEntities, materialName, materialKnown, isRealMaterial, isVisibleMaterial, yieldToUI };
 })(typeof window !== 'undefined' ? window : globalThis);

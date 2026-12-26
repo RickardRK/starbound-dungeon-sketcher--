@@ -1,0 +1,136 @@
+{
+ "format": 1,
+ "shipSha256": "143f005b10c25f5e9936",
+ "entityCount": 5745,
+ "counts": {
+  "object": 16,
+  "monster": 3,
+  "itemdrop": 1,
+  "total": 20
+ },
+ "collisionOverrideCount": 1878,
+ "sprites": {
+  "ObjectEntity|swansongaf@181,1041": {
+   "width": 140,
+   "height": 64,
+   "sha256": "8904692383fa0628fea2cfc80239502008bf82252509bdecfbdcab614176d66a",
+   "verified": true
+  },
+  "ObjectEntity|swansongaf@219,1041": {
+   "width": 140,
+   "height": 64,
+   "sha256": "8904692383fa0628fea2cfc80239502008bf82252509bdecfbdcab614176d66a",
+   "verified": true
+  },
+  "ObjectEntity|swansongaf@221,1065": {
+   "width": 140,
+   "height": 64,
+   "sha256": "8904692383fa0628fea2cfc80239502008bf82252509bdecfbdcab614176d66a",
+   "verified": true
+  },
+  "ObjectEntity|protectorateposter2@301,1048": {
+   "width": 65,
+   "height": 65,
+   "sha256": "59c81b11d82dff9384edab729e48d0498650ba7fd8ea51242f876caf3031a18f",
+   "verified": true
+  },
+  "ObjectEntity|swansongaf@304,1041": {
+   "width": 140,
+   "height": 64,
+   "sha256": "1b4cb6be218192b03d35642aef0b2c64406feb68e34d6a6b0c7a4781b41252f6",
+   "verified": true
+  },
+  "ObjectEntity|swansongaf@341,1041": {
+   "width": 140,
+   "height": 64,
+   "sha256": "8904692383fa0628fea2cfc80239502008bf82252509bdecfbdcab614176d66a",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@374,1040": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "ObjectEntity|swansongaf@399,1106": {
+   "width": 15,
+   "height": 17,
+   "sha256": "a2179e1ffc3518a08d346fbd1a249089635996acaef8df862c47b0f5104315b9",
+   "verified": true
+  },
+  "ObjectEntity|bathroomtrashquest@404,1101": {
+   "width": 16,
+   "height": 30,
+   "sha256": "0c3a772a681699975da10f8b6f87d4b50f9ee71e26862dcd1bc690d5c7951ff5",
+   "verified": true
+  },
+  "ObjectEntity|apexdonotenter@422,1105": {
+   "width": 33,
+   "height": 41,
+   "sha256": "ebe83f94885707189089da56fca29a7b6f04d5fb8180f7f736f605895bb95a4e",
+   "verified": true
+  },
+  "ObjectEntity|protectoratetentacle2@460,1089": {
+   "width": 73,
+   "height": 33,
+   "sha256": "530de5649d4b1eef27ee20b701520bea0cf09647b878a04253af144f74b60ad9",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@880,978": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@888,978": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@867,994": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@883,994": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "ObjectEntity|apexarmchair@875,994": {
+   "width": 32,
+   "height": 63,
+   "sha256": "5bbc60a90fc43ba51bd119a7f3bf9f315db286be2dda870c69190f8450bc7753",
+   "verified": true
+  },
+  "MonsterEntity|punchy@372.7375183105469,989.375": {
+   "width": 36,
+   "height": 38,
+   "sha256": "4677c589939d90a30d9ea82b416b599dad6093ad5df0963a3a69b050a82f5f8a",
+   "verified": true
+  },
+  "MonsterEntity|punchy@409.875,1044.8125": {
+   "width": 30,
+   "height": 29,
+   "sha256": "a29cff7ef384e94f38c9073e2db39c06f7124115ca85dc9710cbe4c12baa115a",
+   "verified": true
+  },
+  "MonsterEntity|punchy@409,1044.8125": {
+   "width": 25,
+   "height": 29,
+   "sha256": "42d645419ef1bc9ebf00bbc5e520b0338b8cd6ef3832f5077b915a346d2cc872",
+   "verified": true
+  },
+  "ItemDropEntity|rareassaultrifle@1155.102294921875,64.61111450195312": {
+   "width": 32,
+   "height": 16,
+   "sha256": "9eb926367e817da33c1241fe3d4acd3597cb1bd8da49e6f6b9b7f66aae27df5a",
+   "verified": true
+  }
+ },
+ "verification": "in-game-oracle",
+ "oracleDate": "2026-12-26"
+}

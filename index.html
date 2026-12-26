@@ -1,12 +1,24 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Starbound Dungeon Sketcher</title>
-  <link rel="stylesheet" href="style.css?v=mod87" />
+  <link rel="stylesheet" href="style.css?v=mod266" />
+<style>
+.ship-paint-color-field{margin:6px 0 8px}
+.ship-paint-color-field .paint-color-palette{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.ship-paint-color-btn{width:26px;height:26px;border-radius:50%;border:2px solid #3a4450;background:var(--swatch);color:#10151b;font-size:11px;font-weight:700;line-height:1;padding:0;cursor:pointer}
+.ship-paint-color-btn.active{border-color:#65b6ff;box-shadow:0 0 0 2px rgba(101,182,255,.25)}
+</style>
 </head>
 <body>
+<nav class="modebar" aria-label="工作模式">
+  <span class="modebar-label">工作模式</span>
+  <button type="button" id="modeDungeonBtn" class="mode-tab active" aria-pressed="true">地牢编辑</button>
+  <button type="button" id="modeShipBtn" class="mode-tab" aria-pressed="false" title="打开 / 切换到飞船存档预览">飞船预览</button>
+  <span class="modebar-hint" id="modeHint">地牢：编辑 Tiled 地图　·　飞船：检查 / 只读编辑 .shipworld</span>
+</nav>
   <header class="menubar">
     <div class="brand-mark" aria-hidden="true">◆</div>
     <nav class="menus" aria-label="主菜单">
@@ -21,10 +33,10 @@
           <button type="button" data-target="importDirBtn">导入资源目录…</button>
           <button type="button" data-target="importModBtn">自动检测 Mod…</button>
           <button type="button" data-target="importTilesetsBtn">导入 Tileset JSON…</button>
-          <button type="button" data-target="restoreDirBtn">恢复上次资源</button>
           <hr />
           <button type="button" data-target="exportMapBtn">导出地图 JSON</button>
           <button type="button" data-target="exportDungeonBtn">导出 .dungeon</button>
+          <button type="button" data-target="exportRenderBtn">导出渲染图 PNG…</button>
         </div>
       </div>
       <div class="menu">
@@ -84,17 +96,16 @@
       <button id="redoBtn" title="Ctrl+Y / Ctrl+Shift+Z">↷ 重做</button>
       <span class="toolbar-sep"></span>
       <button id="importDirBtn">导入资源目录</button>
-      <button id="loadBuiltinResourcesBtn" title="加载随工具打包的 bh-tiled 原版资源，无需选择目录">内置原版资源</button>
       <button id="importModBtn">检测 Mod</button>
-      <button id="restoreDirBtn" disabled>恢复上次资源</button>
+<button id="importModPakBtn" title="直接读取 mod .pak，无需手动解包；走同一套 Mod 导入">导入 Mod .pak</button>
       <button id="importTilesetsBtn">导入 Tileset</button>
       <button id="importMapBtn">打开地图</button>
-      <button id="openShipBtn" title="P0 只读预览：打开 .shipworld 存档，不会修改或写回原文件">打开飞船</button>
       <button id="saveProjectBtn">保存工程</button>
       <button id="loadProjectBtn">打开工程</button>
       <span class="toolbar-sep"></span>
       <button class="primary" id="exportMapBtn">导出地图</button>
       <button class="primary" id="exportDungeonBtn">导出 .dungeon</button>
+      <button id="exportRenderBtn" title="在当前画布上手动拖框选择区域，导出透明底渲染 PNG（只含当前可见图层，不含网格/选框等编辑器叠层）">导出渲染图</button>
     </div>
   </header>
 
@@ -122,8 +133,7 @@
 
       <section class="panel">
         <h2>工具选项</h2>
-        <label>笔刷大小 <input id="brushSize" type="range" min="1" max="9" step="1" value="1" /> <span id="brushSizeValue">1</span></label>
-    <div class="mode-hint">E / ⌫：橡皮笔刷；右键油漆桶：按当前模式擦除填充；Shift + 画笔/橡皮：先点起点，移动鼠标预览，再点终点（也可按住拖动）</div>
+    <div class="mode-hint">E / ⌫：橡皮笔刷；Shift+点击：从上一次落笔点连成直线（Shift 悬停预览，Ctrl 吸附角度，Blockbench 式）；右键不参与编辑。</div>
         <div class="symmetry-field">
           <span class="fill-mode-label">对象放置翻转</span>
           <div class="symmetry-options">
@@ -164,15 +174,6 @@
     </aside>
 
     <section class="workspace">
-      <div class="editor-tabs">
-        <div class="editor-tab active">
-          <span class="tab-dot"></span>
-          <span id="docTabName">my_dungeon.json</span>
-          <span class="tab-close">×</span>
-        </div>
-        <div class="tab-spacer"></div>
-        <span class="viewport-label">2D · PERSPECTIVE</span>
-      </div>
       <div class="canvas-toolbar" id="canvasToolbar">
         <div class="tool-group">
           <button class="tool bb-tool active" data-tool="paint" title="画笔 (B)">✎</button>
@@ -189,7 +190,13 @@
           <button class="canvas-action icon-tool" id="fitCanvasBtn" data-action="fit" title="适合窗口 (0)">⌗</button>
           <button class="canvas-action icon-tool" id="toggleGridBtn" data-action="grid" title="切换网格 (G)">▦</button>
         </div>
+        <span class="canvas-toolbar-separator"></span>
         <div class="canvas-options">
+          <div class="toolbar-field" id="brushSizeField">
+            <span class="toolbar-label">笔刷大小</span>
+            <input id="brushSize" type="range" min="1" max="9" step="1" value="1" style="width:72px" />
+            <span id="brushSizeValue" class="toolbar-label">1</span>
+          </div>
           <div class="toolbar-field" id="fillModeField" hidden>
             <span class="toolbar-label">油漆桶填充</span>
             <div id="fillMode" class="fill-mode-picker" role="group" aria-label="填充模式">
@@ -198,7 +205,7 @@
               <button type="button" class="fill-mode-btn" data-fill-mode="selection" title="选区 · Selection">选区</button>
           <button type="button" class="fill-mode-btn" data-fill-mode="layer" title="整个图层 · Layer">整层</button>
         </div>
-        <label class="check fill-erase-check" title="勾选后左键油漆桶也按当前模式擦除为空气；右键仍可临时擦除"><input id="fillErase" type="checkbox" /> 擦除填充</label>
+        <label class="check fill-erase-check" title="勾选后左键油漆桶也按当前模式擦除为空气；或直接用橡皮工具 E"><input id="fillErase" type="checkbox" /> 擦除填充</label>
       </div>
           <div class="toolbar-field" id="selectionModeField" hidden>
             <span class="toolbar-label">选区模式</span>
@@ -347,6 +354,30 @@
     </section>
   </div>
 
+  <div id="renderExportBackdrop" class="guide-backdrop render-export-backdrop" hidden>
+    <section id="renderExportDialog" class="guide-dialog render-export-dialog" role="dialog" aria-modal="true" aria-labelledby="renderExportTitle">
+      <div class="guide-head">
+        <div>
+          <span class="guide-kicker">透明底 PNG</span>
+          <h2 id="renderExportTitle">导出渲染图</h2>
+        </div>
+        <button type="button" id="renderExportClose" class="guide-close" aria-label="关闭导出窗口">×</button>
+      </div>
+      <p id="renderExportIntro" class="guide-intro"></p>
+      <div class="render-export-checker"><div class="render-export-badge">PNG<small>RGBA</small></div></div>
+      <div class="render-export-controls">
+        <label>像素倍率 <select id="renderExportScale"><option value="1">1×（原始像素）</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <div id="renderExportDims" class="render-export-dims"></div>
+        <div id="renderExportStatus" class="ship-mini"></div>
+      </div>
+      <div class="guide-actions">
+        <button type="button" id="renderExportCancel">取消</button>
+        <button type="button" id="renderExportReselect">重新框选</button>
+        <button type="button" id="renderExportConfirm" class="primary">导出 PNG</button>
+      </div>
+    </section>
+  </div>
+
   <div id="markerGuideBackdrop" class="guide-backdrop" hidden>
     <section id="markerGuideDialog" class="guide-dialog marker-guide-dialog" role="dialog" aria-modal="true" aria-labelledby="markerGuideTitle">
       <div class="guide-head">
@@ -483,72 +514,354 @@
       </div>
       <p class="guide-intro">当前已导入的 Tileset（数量、类型和来源）。导入资源目录、Tileset 或检测 Mod 后会更新。</p>
       <div id="tilesetInfo" class="tileset-log-list">没有导入资源。可以直接选择 <code>bh-tiled/assets/tilesets</code> 目录。</div>
-      <div class="guide-actions">
+      <div id="shipLogSection" class="ship-log-section">
+  <h3>飞船素材依赖</h3>
+  <div id="shipDepsInfo" class="ship-pre">尚未载入飞船。</div>
+  <div id="shipModPakInfo" class="ship-pre ship-mod-pak-info"></div>
+  <details class="ship-details ship-log-details"><summary>存档概览</summary><div id="shipSummary" class="ship-pre">尚未载入。</div></details>
+  <details class="ship-details ship-log-details"><summary>瓦片</summary><div id="shipTileInfo" class="ship-pre">—</div><div id="shipTextureInfo" class="ship-mini"></div></details>
+  <details class="ship-details ship-log-details"><summary>实体</summary><div id="shipEntityInfo" class="ship-pre">—</div><div id="shipEntityLegend"></div></details>
+  <details class="ship-details ship-log-details"><summary>前景材质色块 · Top 12</summary><div id="shipLegend"></div></details>
+</div>
+<div class="guide-actions">
         <button type="button" id="logCloseBottom" class="primary">关闭</button>
       </div>
     </section>
   </div>
 
   <div id="shipOverlay" class="ship-overlay" hidden>
-    <header class="ship-top">
-      <div class="ship-heading">
-        <span class="ship-badge">P0 只读</span>
-        <strong>飞船存档预览</strong>
+    <nav class="menubar ship-menubar" aria-label="飞船菜单">
+      <div class="menu">
+        <button class="menu-button" type="button">文件</button>
+        <div class="menu-popup">
+          <button type="button" data-target="shipOpenAnotherBtn">打开 .shipworld…</button>
+          <button type="button" data-target="shipEditSave">导出副本 .shipworld</button>
+          <button type="button" data-target="shipRenderExportBtn">导出渲染图 PNG…</button>
+          <hr />
+          <button type="button" data-target="shipCloseBtn">关闭飞船预览</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">编辑</button>
+        <div class="menu-popup">
+          <button type="button" id="shipMenuSelectTool">选择工具 (V)</button>
+          <button type="button" data-target="shipUndoBtn">撤销 (Ctrl+Z)</button>
+          <button type="button" data-target="shipRedoBtn">重做 (Ctrl+Y)</button>
+          <button type="button" data-target="shipEditApply">应用到所选格</button>
+          <button type="button" data-target="shipEditDiscard">丢弃改动 / 重载原件</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">视图</button>
+        <div class="menu-popup">
+          <button type="button" data-target="shipFlipY">Y 轴翻转</button>
+          <button type="button" data-target="shipUseTextures">原版贴图</button>
+          <button type="button" data-target="shipShowOverrides">碰撞覆盖</button>
+          <hr />
+          <button type="button" data-target="shipFitBtn">适应船体</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menu-button" type="button">帮助</button>
+        <div class="menu-popup">
+          <button type="button" id="shipHelpShortcuts">快捷键 / 操作说明</button>
+        </div>
+      </div>
+      <button type="button" id="shipLogBtn" class="menu-button" title="查看飞船素材依赖、已加载 mod pak 等日志">日志</button>
+    </nav>
+    <header class="ship-top topbar">
+      <div class="topbar-title ship-heading">
+        <strong>飞船编辑器</strong>
         <span class="ship-file" id="shipFileLabel">未选择 .shipworld</span>
       </div>
-      <div class="ship-tools">
+      <div class="toolbar ship-tools">
         <button id="shipZoomOutBtn" type="button" title="缩小">−</button>
         <span id="shipZoomLabel" class="ship-zoom-label">—</span>
         <button id="shipZoomInBtn" type="button" title="放大">＋</button>
         <button id="shipFitBtn" type="button">适应船体</button>
-        <label class="ship-check"><input id="shipFlipY" type="checkbox" checked /> Y 轴翻转</label>
-        <label class="ship-check"><input id="shipShowBg" type="checkbox" checked /> 背景</label>
-        <label class="ship-check"><input id="shipShowFg" type="checkbox" checked /> 前景</label>
+        <button id="shipOpenAnotherBtn" type="button" title="选择另一个 .shipworld 文件">打开 .shipworld…</button>
+        <span class="toolbar-sep"></span>
+        <button type="button" id="shipModPakBtn" title="选择 mod .pak / packed.pak 文件">选择 mod .pak…</button>
+        <button type="button" id="shipModDirBtn" title="扫描包含 .pak 的 mod 目录">扫描 mod 目录…</button>
+        <span class="toolbar-sep"></span>
+        <button id="shipEditSave" type="button" class="primary" title="把当前编辑导出为新的 .shipworld 副本，不写回原文件">导出副本 .shipworld</button>
+        <button id="shipRenderExportBtn" type="button" title="在当前画布中拖框选择区域，导出透明底 PNG；只渲染当前可见的图层（不含网格/碰撞等诊断叠层）">导出渲染图</button>
         <button id="shipCloseBtn" type="button" title="Esc">关闭飞船预览</button>
       </div>
     </header>
     <div class="ship-main">
-      <section class="ship-stage" id="shipStage">
-        <canvas id="shipCanvas" aria-label="shipworld 只读瓦片预览"></canvas>
-        <div id="shipEmpty" class="ship-empty">
-          <strong id="shipEmptyTitle">还没有飞船存档</strong>
-          <p id="shipEmptyText">P0 只读：只解析本地文件，不写回原档。</p>
-          <button id="shipChooseBtn" type="button">选择 .shipworld</button>
+      <aside class="sidebar left ship-left" id="shipLeft">
+        <section class="panel ship-left-section">
+          <h2>视图选项</h2>
+          <div class="ship-left-options">
+            <label class="ship-check"><input id="shipFlipY" type="checkbox" checked /> Y 轴翻转</label>
+            <label class="ship-check" title="放大到 ≥2× 时用原版材质贴图块显示（低倍显示平均色）"><input id="shipUseTextures" type="checkbox" checked /> 原版贴图</label>
+            <label class="ship-check" title="洋红标记：OSB 每格前景碰撞覆盖（tile.collision 与材质默认不同）；默认关闭；低倍圆点、高倍淡色底+描框"><input id="shipShowOverrides" type="checkbox" /> 碰撞覆盖</label>
+            <label class="ship-check" title="按原版 lightColor / lightPosition / beamAngle / pointBeam 等字段叠加光源预览；仅视图效果，不写入 shipworld"><input id="shipShowLightPreview" type="checkbox" /> 光源预览</label>
+            <label class="ship-check ship-light-time">预览时段 <select id="shipLightPreviewTime" disabled><option value="night">夜晚</option><option value="day">白天</option></select></label>
+          </div>
+          <p class="ship-mini">原文件只读：改动只在内存，导出为新的 .shipworld 副本。放大 ≥2× 时按原版模板贴图显示。</p>
+        </section>
+        
+        <section class="panel ship-left-section">
+          <h2>工具选项</h2>
+          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层点击选对象（Shift+单击循环候选）。空格+左键或中键拖动平移。</p>
+          <input id="shipEditMode" type="checkbox" hidden />
+          <input id="shipEntityPickMode" type="checkbox" hidden />
+        <div id="shipPaintColorField" class="symmetry-field ship-paint-color-field">
+          <span class="fill-mode-label">原版染色 <span id="shipPaintColorName" class="mode-hint">默认颜色</span></span>
+          <div class="paint-color-palette" id="shipPaintColorPalette">
+            <button type="button" class="ship-paint-color-btn active" data-variant="0" title="默认颜色 (colorVariant 0)" style="--swatch: #7b8490">0</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="1" title="红 (colorVariant 1)" style="--swatch: #e04b4b">1</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="2" title="蓝 (colorVariant 2)" style="--swatch: #4b7fe0">2</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="3" title="绿 (colorVariant 3)" style="--swatch: #4bc76a">3</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="4" title="黄 (colorVariant 4)" style="--swatch: #e6d44b">4</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="5" title="橙 (colorVariant 5)" style="--swatch: #e8943c">5</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="6" title="粉 (colorVariant 6)" style="--swatch: #e774bd">6</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="7" title="黑 (colorVariant 7)" style="--swatch: #222222">7</button>
+            <button type="button" class="ship-paint-color-btn" data-variant="8" title="白 (colorVariant 8)" style="--swatch: #f4f4f4">8</button>
+          </div>
+          <div class="mode-hint">原版固定色，只对可染色材质生效；绘制/填充会写入该格 fgColorVariant 或 bgColorVariant。</div>
         </div>
-      </section>
-      <aside class="ship-side" id="shipSide">
-        <section class="ship-card"><h3>存档概览</h3><div id="shipSummary" class="ship-pre">尚未载入。</div></section>
-        <section class="ship-card"><h3>瓦片</h3><div id="shipTileInfo" class="ship-pre">—</div></section>
-        <section class="ship-card"><h3>实体</h3><div id="shipEntityInfo" class="ship-pre">—</div></section>
-        <section class="ship-card"><h3>鼠标所在格</h3><div id="shipCellInfo" class="ship-pre">尚未载入飞船。</div></section>
-        <section class="ship-card"><h3>前景材质色块 · Top 12</h3><div id="shipLegend"></div></section>
-        <section class="ship-card ship-notes"><h3>P0 范围</h3><p>只读：不修改、不写回 .shipworld。瓦片是“材质贴图平均色”的色块概览，不是原版逐格贴图渲染；实体只做统计，不绘制在画布上，也不显示线路/碰撞形状。</p></section>
+
+        </section>
+      </aside>
+      <div class="ship-workspace" id="shipWorkspace">
+        <div class="canvas-toolbar ship-canvas-toolbar" id="shipCanvasToolbar" role="toolbar" aria-label="飞船编辑工具">
+          <div class="tool-group">
+            <button type="button" class="tool bb-tool" data-ship-tool="paint" title="画笔 (B)：用当前表单的材质涂当前层；按笔刷大小拖动画连续笔触">✎</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="erase" title="橡皮擦 (E)：把当前层擦为空气">⌫</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="select" title="选择 (V)：fg/bg 层拖框选区；objects/entities 层点击选择对象（Shift+单击循环候选）">⌖</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="line" title="直线 (L)：拖动画直线（当前层材质）">╱</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="rect" title="矩形 (R)：拖动画实心矩形（当前层材质）">□</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="fill" title="填充 (F)：按填充模式把同材质区域填成当前层材质">▤</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="eyedropper" title="取色器 (I)：点击格子取材质/属性到编辑表单">⌁</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="inspect" title="检查 (Q)：点击格子查看属性">ⓘ</button>
+          </div>
+          <span class="canvas-toolbar-separator"></span>
+          <div class="canvas-actions">
+            <button type="button" class="canvas-action icon-tool" id="shipFitViewBtn" title="适合窗口 (0)">⌗</button>
+            <button type="button" class="canvas-action icon-tool" id="shipGridBtn" title="切换网格 (G)">▦</button>
+          </div>
+          <span class="canvas-toolbar-separator"></span>
+          <div class="tool-group">
+            <button type="button" class="icon-tool" id="shipUndoBtn" title="撤销 (Ctrl+Z)">↶</button>
+            <button type="button" class="icon-tool" id="shipRedoBtn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)">↷</button>
+          </div>
+          <span class="canvas-toolbar-separator"></span>
+          <button type="button" id="shipWireModeBtn" class="ship-wire-mode-btn" title="接线模式：按 ObjectEntity 的 inputWireNodes / outputWireNodes 编辑真实接线；点橙色输出 O，再点蓝色输入 I">接线模式</button>
+          <span class="canvas-toolbar-separator"></span>
+          <div class="toolbar-field" id="shipBrushField">
+            <span class="toolbar-label">笔刷大小</span><input id="shipBrushSize" type="range" min="1" max="9" step="1" value="1" style="width:72px" /><span id="shipBrushSizeValue" class="toolbar-label">1</span>
+          </div>
+          <div class="toolbar-field" id="shipFillModeField" hidden>
+            <span class="toolbar-label">填充</span>
+            <div id="shipFillMode" class="fill-mode-picker" role="group" aria-label="填充模式">
+              <button type="button" class="fill-mode-btn active" data-ship-fill-mode="connected" title="连续同材质">连续</button>
+              <button type="button" class="fill-mode-btn" data-ship-fill-mode="all" title="全部同材质">同块</button>
+              <button type="button" class="fill-mode-btn" data-ship-fill-mode="selection" title="只填选区">选区</button>
+              <button type="button" class="fill-mode-btn" data-ship-fill-mode="layer" title="整个 active 层">整层</button>
+            </div>
+            <label class="check fill-erase-check"><input id="shipFillErase" type="checkbox" /> 擦除填充</label>
+          </div>
+          <div class="toolbar-field" id="shipSelectionModeField" hidden>
+            <span class="toolbar-label">选区模式</span>
+            <select id="shipSelectionMode" title="拖框时 Shift 临时加选，Ctrl 临时减选">
+              <option value="create">新建选区</option>
+              <option value="add">加选</option>
+              <option value="subtract">减选</option>
+              <option value="intersect">交集</option>
+            </select>
+          </div>
+          <div class="toolbar-field" id="shipSymmetryField">
+            <span class="toolbar-label">对称</span>
+            <label class="check"><input id="shipSymmetryX" type="checkbox" /> 左右</label>
+            <label class="check"><input id="shipSymmetryY" type="checkbox" /> 上下</label>
+            <label class="check" title="显示左右/上下对称轴（仅编辑器叠加，不写入 shipworld）"><input id="shipShowSymmetryAxes" type="checkbox" checked /> 轴线</label>
+          </div>
+          <span class="ship-toolbar-hint" id="shipToolHint">画笔 (B) · 笔刷 1</span>
+        </div>
+        <section class="ship-stage" id="shipStage">
+          <canvas id="shipCanvas" aria-label="shipworld 编辑画布"></canvas>
+          <div id="shipEmpty" class="ship-empty">
+            <strong id="shipEmptyTitle">还没有飞船存档</strong>
+            <p id="shipEmptyText">P1 副本编辑：只在内存修改，导出为新副本；原 .shipworld 永不写回。</p>
+            <button id="shipChooseBtn" type="button">选择 .shipworld</button>
+          </div>
+        </section>
+      </div>
+      <aside class="ship-side sidebar right" id="shipSide">
+<section class="ship-card panel ship-layers-card">
+<h3>图层</h3>
+<div class="layer-buttons ship-layers">
+<div class="layer-row ship-layer-row has-aux" id="shipStructureBgRow"><button type="button" class="layer-select ship-layer-select" data-layer="structureBg">原版背景 <span class="ship-layer-key">overlays</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowStructureBg" type="checkbox" checked /> 显示</label><button type="button" class="layer-aux" id="shipStructureBgBlankBtn" title="空置：导出时删除 centralStructure.backgroundOverlays；恢复：写回加载时原版 overlays">空置</button></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="bg">背景 <span class="ship-layer-key">back</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowBg" type="checkbox" checked /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select active" data-layer="fg">前景 <span class="ship-layer-key">front</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowFg" type="checkbox" checked /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="structure">结构层 <span class="ship-layer-key">65533</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowStructure" type="checkbox" /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="objects">物体 <span class="ship-layer-key">objects</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowObjects" type="checkbox" checked /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="entities">实体 <span class="ship-layer-key">entities</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowEntities" type="checkbox" checked /> 显示</label></div>
+</div>
+<div class="ship-mini">点击层名设为 active（蓝色）。fg/bg → 瓦片工具/选区；objects/entities → 选择工具点选对象。结构层 active 且显示时，用画笔/橡皮点击 Structure 格会清为空气。</div>
+</section>
+        <section class="ship-card panel palette-panel ship-palette-panel" id="shipPalettePanel">
+          <h2>资源调色板</h2>
+          <input id="shipPaletteSearch" class="search" placeholder="搜索材质名 / #ID" autocomplete="off" />
+          <div class="palette-tabs" id="shipPaletteKindTabs">
+            <button type="button" id="shipPaletteKindMaterials" class="palette-tab active">方块</button>
+            <button type="button" id="shipPaletteKindObjects" class="palette-tab">对象</button>
+          </div>
+        <div id="shipRecentBlocks" class="recent-blocks" hidden>
+          <div class="recent-head"><span>最近使用 · 点击快速选取</span><button id="clearShipRecentBlocks" type="button">清空</button></div>
+          <div id="shipRecentBlockList" class="recent-list"></div>
+        </div>
+          <div class="palette-tabs" id="shipPaletteFilterTabs">
+            <button type="button" id="shipPaletteAll" class="palette-tab active">全部材质</button>
+            <button type="button" id="shipPaletteUsed" class="palette-tab">本船用过</button>
+          </div>
+                  <div id="shipPaletteColorGroups" class="color-group-picker" role="group" aria-label="按颜色筛选方块" style="margin:4px 0 8px"></div>
+        <div class="asset-preview ship-palette-preview">
+            <img id="shipPalettePreview" alt="" />
+            <div><b id="shipPalettePreviewLabel">未选择材质</b><small id="shipPalettePreviewMeta">选择材质查看预览</small></div>
+          </div>
+          <div id="shipPalette" class="palette"></div>
+<div id="shipPalettePager" class="palette-pager" hidden><span id="shipPalettePagerCount"></span><button id="shipPaletteShowMore" type="button">显示更多</button><button id="shipPaletteShowAll" type="button">显示全部</button></div>
+          <div id="shipPaletteStatus" class="ship-mini">载入飞船后可选择材质。</div>
+        </section>
+        <details class="ship-card ship-details"><summary>坐标定位</summary><div class="ship-goto"><input id="shipGoX" type="number" min="0" placeholder="x" aria-label="坐标 x" /><input id="shipGoY" type="number" min="0" placeholder="y" aria-label="坐标 y" /><button id="shipGoBtn" type="button">跳转</button><button id="shipStartBtn" type="button">玩家起点</button></div></details>
+        
+<section class="ship-card panel"><h3>鼠标所在格</h3><div id="shipCellInfo" class="ship-pre">尚未载入飞船。</div></section>
+        <section class="ship-card panel" id="shipPickCard">
+          <h3>选中实体</h3>
+          <div id="shipEntityPickInfo" class="ship-pre">未选中实体。先在右侧图层选 物体/实体，用选择工具 (V) 点击画布。</div>
+          <div class="ship-goto" style="margin-top:6px">
+            <input id="shipEntityX" type="number" min="0" max="65535" placeholder="tile x" aria-label="实体 tile x" />
+            <input id="shipEntityY" type="number" min="0" max="65535" placeholder="tile y" aria-label="实体 tile y" />
+            <button type="button" id="shipEntityMoveBtn" title="修改 ObjectEntity.tilePosition 并立即写回内存字节；跨 entity sector 时移动 VersionedJson span 到新 sector">移动 Object</button>
+            <button type="button" id="shipEntityDeleteBtn" title="从 entity sector 删除该实体的 VersionedJson span">删除实体</button>
+          </div>
+          <div class="ship-edit-buttons" style="margin-top:4px">
+            <button type="button" id="shipEntityCopyBtn" title="把选中 ObjectEntity 的完整 VersionedJson 放进对象剪贴板；鼠标移到目标格按 Ctrl+V 放置新副本">复制实体 (Ctrl+C)</button>
+            <button type="button" id="shipEntityDuplicateBtn" title="复制选中 ObjectEntity 一份，放在 tileX+1, tileY（可跨 sector 自动建 sector entry）">复制到旁格</button>
+          </div>
+          <div class="ship-mini" id="shipEntityClipboardStatus">对象剪贴板为空。复制实体后，把鼠标移到目标格按 Ctrl+V 粘贴新对象。</div>
+          <div class="ship-mini" id="shipEntityEditStatus">先选一个 ObjectEntity。跨 sector 移动也支持（仅 ObjectEntity）；删除/移动/复制都会写入内存 bytes。</div>
+          <details class="ship-details" id="shipEntityPropsCard" style="margin-top:6px">
+            <summary>Object 参数（方向 / 朝向 / 名称）</summary>
+            <div class="ship-props-grid">
+              <label>direction <select id="shipEntityDirection"><option value="left">left</option><option value="right">right</option></select></label>
+              <label>orientation <input id="shipEntityOrientation" type="number" min="0" max="3" step="1" /></label>
+              <label>name <input id="shipEntityName" type="text" /></label>
+              <label><input id="shipEntityInteractive" type="checkbox" /> interactive</label>
+            </div>
+            <button type="button" id="shipEntityApplyProps">应用 Object 参数</button>
+            <div id="shipEntityPropsStatus" class="ship-mini">—</div>
+          </details>
+        </section>
+        <section class="ship-card panel" id="shipOrderCard">
+          <h3>同层画序 · 默认 + 手动修正</h3>
+          <div class="ship-mini">默认按 <code>ship.entities</code> 存储数组顺序画（后出现的画在上面），与保存后重新读档的画面一致（2026-12-27 fresh-load 验证：桌面原档数组 lamp→neon→n0→n8 读档后 number8 在最前）。同一次会话中重新放置时，游戏内暂按放置顺序显示；保存重进后会按数组顺序重排。手动指定同层先后会改预览；点「导出副本 shipworld」时会把这些同层顺序写回对应 entity sector（同一 sector 内，字节切片重排），原文件不写。</div>
+          <select id="shipOrderPick" style="width:100%;margin:6px 0" aria-label="同层画序实体"></select>
+          <div class="ship-edit-buttons">
+            <button type="button" id="shipOrderTop" title="把所选实体放到同 sector 同层最后画（盖住其他同 sector 同层实体），导出时写入 entity sector">置顶</button>
+            <button type="button" id="shipOrderBottom" title="把所选实体放到同 sector 同层最先画（被其他同 sector 同层实体盖住），导出时写入 entity sector">置底</button>
+            <button type="button" id="shipOrderClear" title="清除所选实体的手动覆盖">清除</button>
+          </div>
+          <div id="shipOrderStatus" class="ship-mini">—</div>
+        </section>
+        <section class="ship-card panel ship-edit-card" id="shipEditCard">
+          <h3>编辑 · 只改内存副本，不写原文件</h3>
+          <div id="shipEditSelection" class="ship-pre">尚未载入飞船。</div>
+          <div class="ship-edit-row ship-edit-head"><span>层</span><span>材质名 / ID</span><span>hue</span><span>variant</span></div>
+          <div class="ship-edit-row"><span>前景</span><input id="shipEditFg" list="shipEditMatList" autocomplete="off" title="材质名（如 slopedhullpanel）或数字 ID" /><input id="shipEditFgHue" type="number" min="0" max="255" title="前景 hue 偏移" /><input id="shipEditFgColorVariant" type="number" min="0" max="255" title="前景颜色变体" /></div>
+          <div class="ship-edit-row"><span>背景</span><input id="shipEditBg" list="shipEditMatList" autocomplete="off" title="材质名或数字 ID；65535 = Empty" /><input id="shipEditBgHue" type="number" min="0" max="255" title="背景 hue 偏移" /><input id="shipEditBgColorVariant" type="number" min="0" max="255" title="背景颜色变体" /></div>
+          <div class="ship-edit-extras"><label>碰撞 <input id="shipEditCollision" type="number" min="0" max="255" /></label><label>液体 <input id="shipEditLiquid" type="number" min="0" max="255" /></label><label>dungeon <input id="shipEditDungeon" type="number" min="0" max="65535" /></label></div>
+          <div class="ship-edit-extras"><label title="仅改导出副本 WorldMetadata.worldProperties['ship.level']；不写原文件">ship.level（手填，仅导出） <input id="shipEditLevel" type="number" min="0" max="255" step="1" /></label></div>
+          <div class="ship-mini">ship.level 原值载入时自动填入；改成别的值后点“导出副本 shipworld”才会写入 metadata（可以只改它）。⚠ BYOS 船应保持 0；把它抬高只能暂时压过 updateShips 的 old&lt;new，且会让 BYOS 的 shipLevel==0 分支失效。要防升级，用 shipUpgrades.shipLevel 匹配的角色。</div>
+          <div class="ship-edit-buttons"><button id="shipEditApply" type="button">应用到所选格</button><button id="shipEditDiscard" type="button" title="重新读取原始字节，丢弃全部未导出改动">丢弃改动 / 重载原件</button></div>
+          <label class="ship-mini" style="display:block"><input type="checkbox" id="shipEditClearStructure"> 导出时清空 65533 Structure 阻挡块（fg+bg，只影响副本）</label>
+          <div id="shipEditStatus" class="ship-mini">P1 实验：改动只在内存；导出会生成新的 .shipworld 文件。</div>
+          <datalist id="shipEditMatList"></datalist>
+        </section>
+        <details class="ship-card ship-details" id="shipPlayerCard">
+          <summary>角色兼容 · 导入 .player</summary>
+          <div class="ship-mini">本地解析 PlayerEntity SBON，只局部 patch <code>shipUpgrades</code> 数值字段，其他字节不动。身份绑定：<code>uuid</code> ↔ <code>player/&lt;uuid&gt;.shipworld</code>；等级匹配：<code>shipUpgrades.shipLevel</code> ↔ <code>ship.level</code>。BYOS 船的 shipLevel 应为 0。</div>
+          <input type="file" id="shipPlayerInput" accept=".player" />
+          <div id="shipPlayerInfo" class="ship-pre">尚未导入角色。</div>
+          <div class="ship-edit-extras">
+            <label>shipUpgrades.shipLevel <input id="shipPlayerShipLevel" type="number" min="0" max="255" step="1" /></label>
+            <label>maxFuel <input id="shipPlayerMaxFuel" type="number" step="1" /></label>
+            <label>crewSize <input id="shipPlayerCrewSize" type="number" step="1" /></label>
+            <label>shipSpeed <input id="shipPlayerShipSpeed" type="number" step="any" /></label>
+            <label>fuelEfficiency <input id="shipPlayerFuelEfficiency" type="number" step="any" /></label>
+          </div>
+          <div class="ship-edit-buttons">
+            <button id="shipPlayerExport" type="button">导出 .player 副本</button>
+            <button id="shipPlayerClear" type="button">清除角色</button>
+          </div>
+          <div id="shipPlayerStatus" class="ship-mini">—</div>
+        </details>
       </aside>
     </div>
-    <footer class="ship-foot" id="shipStatus">P0 只读：不会修改或写回 .shipworld。</footer>
+    <footer class="ship-foot" id="shipStatus">P1 副本编辑：原文件只读；改动只在内存，导出为新的 .shipworld 副本。</footer>
+    <div id="shipDepToast" class="ship-dep-toast" hidden role="status">
+      <span id="shipDepToastText"></span>
+      <button type="button" id="shipDepToastLog">查看日志</button>
+      <button type="button" id="shipDepToastClose" class="ship-dep-toast-close" aria-label="关闭提醒">×</button>
+    </div>
   </div>
 
   <input id="directoryInput" type="file" webkitdirectory directory multiple hidden />
   <input id="modInput" type="file" webkitdirectory directory multiple hidden />
+<input id="modPakInput" type="file" accept=".pak" multiple hidden />
   <input id="tilesetInput" type="file" accept=".json,application/json" multiple hidden />
   <input id="mapInput" type="file" accept=".json,application/json" hidden />
   <input id="projectInput" type="file" accept=".json,application/json" hidden />
   <input id="shipInput" type="file" accept=".shipworld" hidden />
+<input id="shipModPakInput" type="file" accept=".pak" multiple hidden />
+<input id="shipModDirInput" type="file" webkitdirectory multiple hidden />
 
-  <script src="material-defs.js?v=mod64"></script>
-  <script src="material-templates.js?v=mod22"></script>
-<script src="object-volumes.js?v=mod70"></script>
-<script src="object-lights.js?v=mod67"></script>
-<script src="object-containers.js?v=mod71"></script>
-<script src="treasure-pools.js?v=mod69"></script>
-<script src="official-marker-examples.js?v=mod40"></script>
-<script src="object-wires.js?v=mod87"></script>
-<script src="builtin-resources.js?v=mod87"></script>
-<script src="ship-material-ids.js?v=mod87"></script>
-<script src="ship-material-colors.js?v=mod87"></script>
-<script src="shipworld.js?v=mod87"></script>
-<script src="app.mod87.js?v=mod87"></script>
-<script src="shipviewer.js?v=mod87"></script>
+  <script src="material-defs.js?v=mod266"></script>
+  <script src="material-templates.js?v=mod266"></script>
+<script src="object-volumes.js?v=mod266"></script>
+<script src="object-lights.js?v=mod266"></script>
+<script src="object-light-profiles.js?v=mod266"></script>
+<script src="render-lighting.js?v=mod266"></script>
+<script src="render-export.js?v=mod266"></script>
+<script src="object-containers.js?v=mod266"></script>
+<script src="treasure-pools.js?v=mod266"></script>
+<script src="official-marker-examples.js?v=mod266"></script>
+<script src="object-wires.js?v=mod266"></script>
+<script src="builtin-resources.js?v=mod266"></script>
+ <script src="builtin-material-sources.js?v=mod266"></script>
+<script src="object-render-layers.js?v=mod266"></script>
+<script src="ship-material-ids.js?v=mod266"></script>
+<script src="ship-material-colors.js?v=mod266"></script>
+<script src="shipworld.js?v=mod266"></script>
+<script src="shipworld-writer.js?v=mod266"></script>
+<script src="shipworld-edit.js?v=mod266"></script>
+<script src="ship-material-z.js?v=mod266"></script>
+<script src="ship-material-catalog.js?v=mod266"></script>
+<script src="app.js?v=mod266"></script>
+<script src="ship-object-art.js?v=mod266"></script>
+<script src="ship-object-directives.js?v=mod266"></script>
+<script src="ship-monster-art.js?v=mod266"></script>
+<script src="ship-itemdrop-art.js?v=mod266"></script>
+<script src="ship-custom-art.js?v=mod266"></script>
+<script src="ship-recipe-art.js?v=mod266"></script>
+<script src="ship-vanilla-assets.js?v=mod266"></script>
+<script src="ship-mod-hints.js?v=mod266"></script>
+<script src="ship-object-mod-owners.js?v=mod266"></script>
+<script src="ship-material-mod-owners.js?v=mod266"></script>
+<script src="ship-image-directives.js?v=mod266"></script>
+<script src="ship-mod-assets.js?v=mod266"></script>
+<script src="ship-vanilla-ship-images.js?v=mod266"></script>
+<script src="ship-auto-art.js?v=mod266"></script>
+<script src="ship-object-name-hints.js?v=mod266"></script>
+<script src="ship-object-art-live.js?v=mod266"></script>
+<script src="ship-material-live.js?v=mod266"></script>
+ <script src="ship-object-templates.js?v=mod266"></script>
+ <script src="object-placement-constraints.js?v=mod266"></script>
+ <script src="shipviewer.js?v=mod266"></script>
   <script>
     (() => {
       const menus = [...document.querySelectorAll('.menu')];
@@ -574,12 +887,6 @@
         });
       });
       document.addEventListener('click', () => closeMenus());
-
-      const mapNameInput = document.getElementById('mapName');
-      const docTabName = document.getElementById('docTabName');
-      const syncTabName = () => { docTabName.textContent = mapNameInput.value || 'my_dungeon.json'; };
-      mapNameInput.addEventListener('input', syncTabName);
-      mapNameInput.addEventListener('change', syncTabName);
 
       const toolKeys = { b: 'paint', e: 'erase', v: 'select', l: 'line', r: 'rect', f: 'fill', i: 'eyedropper', q: 'inspect' };
       document.addEventListener('keydown', (event) => {

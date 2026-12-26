@@ -1,0 +1,15 @@
+# local runtime / diagnostics
+_*
+__pycache__/
+*.pyc
+server.pid
+
+# C++ oracle build artifacts
+*.obj
+*.exe
+
+# release archives (kept in workspace / delivered separately)
+*.zip
+
+# developer-only offline OpenStarbound source checkout / reference binaries
+/vendor/
