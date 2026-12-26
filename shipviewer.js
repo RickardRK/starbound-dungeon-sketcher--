@@ -482,8 +482,20 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
   function shipEntitySectorKeyAt(x, y) { return '02' + Math.floor(x / 32).toString(16).padStart(4, '0') + Math.floor(y / 32).toString(16).padStart(4, '0'); }
   async function shipMovePickedEntity() {
     const e = pickedEntity; if (!e) return;
-    if (e.type !== 'ObjectEntity') { byId('shipEntityEditStatus').textContent = '目前只能移动 ObjectEntity；Monster/ItemDrop 的 tilePosition 结构不同。'; return; }
     const ex = byId('shipEntityX'), ey = byId('shipEntityY'); const x = Number(ex.value), y = Number(ey.value);
+    if (e.type !== 'ObjectEntity') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) { byId('shipEntityEditStatus').textContent = '生物/掉落物位置需要数字坐标（可为小数，世界坐标）。'; return; }
+      const oldSector = e.sectorKey, wantKey = shipEntitySectorKeyAt(Math.floor(x), Math.floor(y));
+      if (wantKey !== oldSector) { byId('shipEntityEditStatus').textContent = `跨 entity sector 移动 ${e.type} 尚未支持；目标 (${x},${y}) 属于 ${wantKey}，当前 ${oldSector}。`; return; }
+      const before = captureShipEntitySnapshot();
+      try {
+        const r = await window.ShipWorldEdit.setEntityPosition(shipSourceBytes, oldSector, e.slot, x, y);
+        shipSourceBytes = r.bytes; e.x = x; e.y = y; pickCandidates = [e]; buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); pushShipEntityHistory(before);
+        byId('shipEntityEditStatus').textContent = `已移动 ${e.type.replace(/Entity$/, '')} ${e.name || '(无名)'} → (${x}, ${y})；写回其真实坐标字段，Ctrl+Z 可撤销。`;
+        setShipStatus(`已移动 ${e.type.replace(/Entity$/, '')} ${e.name || '(无名)'} → (${x}, ${y})`);
+      } catch (err) { byId('shipEntityEditStatus').textContent = `移动失败：${err.message || err}`; }
+      return;
+    }
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 65535 || y > 65535) { byId('shipEntityEditStatus').textContent = 'tile x/y 必须是 0–65535 的整数。'; return; }
     if (x === Math.round(e.x) && y === Math.round(e.y)) { byId('shipEntityEditStatus').textContent = '位置没有变化。'; return; }
     const before = captureShipEntitySnapshot();

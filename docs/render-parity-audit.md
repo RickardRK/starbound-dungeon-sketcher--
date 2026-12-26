@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod267** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod268** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -491,3 +491,10 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - Regenerated object-light-profiles.js from the complete 2879-template catalog: 597 light profiles.
 - Dungeon builtin tilesets already expose all 2879 vanilla object names; invalid duplicate tileset entries are a Tiled metadata issue and are not the only entry for a legal object.
 - test-beta-features.mjs now 34/34: added catalog checks templates=2879, volumes=2879, missing templates=0, dungeon object names=2879. Object support is catalog/data complete for vanilla; per-object live placement of every one of the 5412 orientations is still not exhaustively OSB-tested. NPC/Monster/Stagehand/Vehicle/etc. creature creation/editing remains the next implementation phase.
+
+
+### mod268 first creature/entity step: real non-ObjectEntity position editing (ship)
+- Probed GIC fixture raw VersionedJson shapes: VehicleEntity→`state.movement.position`; MonsterEntity→`movementState.position` (also sync `scriptStorage.spawnPosition` when array exists); NpcEntity→`movementController.position`; StagehandEntity→top-level `position`; ItemDropEntity→top-level `position`.
+- New `ShipWorldEdit.setEntityPosition(bytes,sectorKey,slot,x,y)` edits the correct per-type field in place, re-encodes only that VersionedJson span and rebuilds BTree once. It deliberately rejects ObjectEntity (uses tilePosition-specific atomic move) and unknown types.
+- `shipMovePickedEntity` now lets existing non-Object creature/drop selections be moved within the SAME entity sector with numeric world coordinates (fractional allowed), pushes existing entity snapshot for Ctrl+Z/Ctrl+Y, and explicitly refuses cross-sector creature moves for now (no span relocation yet).
+- test-beta-features.mjs now 35/35: added movement checks for Monster/NPC/Stagehand/Vehicle/ItemDrop, verifying updated field arrays and Monster spawnPosition. Still NOT implemented: creating/placing new NPC/Monster/Stagehand/Vehicle/ItemDrop from catalog, full cross-sector move, general creature sprite loading beyond fixture custom art/object-art fallback, full per-type property editors, dungeon-side creature authoring, and vanilla monster/NPC catalogs. Mod adaptation still later.
