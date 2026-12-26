@@ -60,7 +60,7 @@
 2. 点橙色 `O` 输出，再点蓝色 `I` 输入；也可点已有连线后按 `Delete` 删除。
 3. 右键 / `Esc` 取消待接线，`Ctrl+Z` 撤销，`Ctrl+Y` 重做；再次 `Esc` 退出。
 
-飞船接线直接写入两端 `ObjectEntity` 的 `inputWireNodes` / `outputWireNodes`，导出 `.shipworld` 后生效。移动或删除对象不会自动重连旧接线；缺失节点定义的 Mod 对象不会显示可接线节点。
+飞船接线直接写入两端 `ObjectEntity` 的 `inputWireNodes` / `outputWireNodes`，导出 `.shipworld` 后生效。移动或删除对象不会自动重连旧接线；从已有对象复制粘贴出的**新副本会清空旧接线连接**（保留节点槽位数量），避免把源对象的接线引用带成悬空/重复连接；缺失节点定义的 Mod 对象不会显示可接线节点。
 
 ## 光源预览说明
 

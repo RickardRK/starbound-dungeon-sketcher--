@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod273** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod274** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -530,3 +530,8 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - Added `shipEntityRawCard` in ship inspector (shown only for Monster/NPC/Stagehand/Vehicle/ItemDrop): “读取当前 JSON” reads raw VersionedJson data via readEntitySlot; “应用 data JSON” parses object, calls new `ShipWorldEdit.replaceEntityData(bytes,sectorKey,slot,expectedType,newData)` which validates JSON object/type match and required type-specific position arrays, replaces only vj.data in that slot, re-encodes span, rebuilds BTree once.
 - UI updates summary x/y from edited position, rebuilds entity index/pickers/draw, pushes entity snapshot for Ctrl+Z/Ctrl+Y. This is an advanced raw-data escape hatch (e.g. monsterLevel, NPC/variant/parameters), not a substitute for friendly structured per-type editors; invalid semantic fields may still produce a broken entity and are user responsibility.
 - test-beta-features.mjs now 42/42: added UI read→modify Monster.monsterLevel +7→apply→re-read bytes→undo restores level; relaxed unrelated flaky export status text check to dialog close evidence. Still not done: vanilla creature catalogs/sprites, catalog-based creation, structured per-type editors, dungeon creatures, Mods.
+
+
+### mod274 fix: pasted ObjectEntity clones must not keep source wire connections
+- Audit found shipCopyPickedObject raw VJ includes inputWireNodes/outputWireNodes connections; shipPasteObjectEntityAt cloned them unchanged, so a new copy could carry dangling/duplicate wire references to the original's neighbors. New `shipClearCopiedObjectWires(copy)` retains node slot counts but resets every copied slot to `{state:false,connections:[]}` before append/validation writeback. Source entity/bytes untouched; palette-created fresh objects were already empty.
+- test-beta-features.mjs now 43/43: selected wired fixture ObjectEntity, sanitized raw clone keeps input/output slot lengths, clears every state/connection, and original raw still has its connections. Still pending vanilla creature catalogs/sprites, catalog creation, structured per-type editors, dungeon creatures, Mods.

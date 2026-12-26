@@ -816,6 +816,16 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     }));
   }
   function shipEnsureWireNodeCount(arr, count) { while (arr.length < count) arr.push({ state: false, connections: [] }); return arr; }
+  // A pasted ObjectEntity is a brand-new entity: keep node slots sized for the object config but
+  // never copy the source's wire connections (they reference the old entity location/id and would
+  // create dangling or duplicate wiring records).
+  function shipClearCopiedObjectWires(copy) {
+    if (!copy || copy.name !== 'ObjectEntity' || !copy.data) return copy;
+    const clear = (arr) => shipCloneWireNodes(arr).map(() => ({ state: false, connections: [] }));
+    copy.data.inputWireNodes = clear(copy.data.inputWireNodes);
+    copy.data.outputWireNodes = clear(copy.data.outputWireNodes);
+    return copy;
+  }
   function shipEntityTilePos(e) { return [Math.round(Number(e.x) || 0), Math.round(Number(e.y) || 0)]; }
   function shipWireNodeKeyParts(n) { const [x, y] = shipEntityTilePos(n.e); return { x, y, dir: n.dir === 'out' ? 'out' : 'in', index: n.index }; }
   function shipWireNodeKey(n) { const p = shipWireNodeKeyParts(n); return `${p.x},${p.y},${p.dir},${p.index}`; }
@@ -1043,6 +1053,7 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= ship.width || y >= ship.height) { setShipStatus('粘贴位置超出地图范围。'); return false; }
     const vr = shipValidateObjectPlacement(v.data?.name || '', x, y, v.data?.direction); if (!vr.ok) { setShipStatus(`不能放置 ${v.data?.name || ''}：${vr.reason}`); return false; }
     const copy = JSON.parse(JSON.stringify(v)); copy.data.tilePosition = [x, y]; if (Number.isInteger(vr.orientationIndex)) copy.data.orientationIndex = vr.orientationIndex; if (vr.direction) copy.data.direction = vr.direction;
+    shipClearCopiedObjectWires(copy);
     if (copy.data.uniqueId) copy.data.uniqueId = newShipEntityUniqueId();
     const before = captureShipEntitySnapshot();
     try {
@@ -2988,6 +2999,7 @@ async function openShipView() {
     pickEntityByTypeForTest: (type) => { const e = ship.entities.find((x) => x.type === type && !['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(x.type) === false); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
     copyPicked: shipCopyPickedObject, duplicatePicked: shipDuplicatePickedEntity,
     getCreatureArtDef: (type, x, y, name) => { const e = { type, x, y, name: name || '' }; return type === 'MonsterEntity' ? (shipMonsterArtDef(e) ? JSON.parse(JSON.stringify(shipMonsterArtDef(e))) : null) : type === 'ItemDropEntity' ? (shipItemDropArtDef(e) ? JSON.parse(JSON.stringify(shipItemDropArtDef(e))) : null) : null; },
+    sanitizeObjectCloneForTest: (v) => shipClearCopiedObjectWires(JSON.parse(JSON.stringify(v))).data,
     startRenderExport: startShipRenderExport, cancelRenderExportSelection: cancelShipRenderExportSelection, renderExportCanvas: shipRenderExportCanvas, openRenderExportDialog: openShipRenderExportDialog,
     getCollectShipLights: () => collectShipLights(),
     setLightPreview: (on, time) => { shipShowLightPreview = !!on; if (time === 'day' || time === 'night') shipLightPreviewTime = time; syncShipLightPreviewControls(); scheduleDraw(); return { on: shipShowLightPreview, time: shipLightPreviewTime }; }
