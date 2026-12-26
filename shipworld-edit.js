@@ -350,6 +350,21 @@
   }
   // Move one non-ObjectEntity inside its existing entity sector. These types store their world
   // position under different VersionedJson paths; never force them into ObjectEntity.tilePosition.
+  function setStoredEntityPositionFields(vj, x, y) {
+    const d = vj && vj.data;
+    if (!d || typeof d !== 'object') throw new Error(`${vj?.name || 'Entity'} 缺少 data`);
+    const put = (obj, key, label) => { if (!obj || typeof obj !== 'object') throw new Error(`${vj.name} 缺少 ${label}`); obj[key] = [x, y]; };
+    if (vj.name === 'MonsterEntity') {
+      put(d.movementState, 'position', 'movementState');
+      if (d.scriptStorage && Array.isArray(d.scriptStorage.spawnPosition)) d.scriptStorage.spawnPosition = [x, y];
+    } else if (vj.name === 'NpcEntity') put(d.movementController, 'position', 'movementController');
+    else if (vj.name === 'StagehandEntity') put(d, 'position', 'position');
+    else if (vj.name === 'VehicleEntity') put(d.state && d.state.movement, 'position', 'state.movement');
+    else if (vj.name === 'ItemDropEntity') put(d, 'position', 'position');
+    else if (vj.name === 'ObjectEntity') throw new Error('ObjectEntity 请使用 tilePosition 专用移动接口');
+    else throw new Error(`暂不支持移动 ${vj.name}`);
+    return vj;
+  }
   async function setEntityPosition(inputBytes, sectorKeyHex, slot, x, y) {
     const global = typeof window !== 'undefined' ? window : globalThis;
     x = Number(x); y = Number(y);
@@ -362,23 +377,45 @@
     const spans = []; for (let i = 0; i < n; i++) { const s = r.pos; global.ShipWorldLib.readVersionedJSON(r); spans.push([s, r.pos]); }
     const vs = spans[slot][0], ve = spans[slot][1], vj = global.ShipWorldLib.readVersionedJSON(new global.ShipWorldLib.Reader(raw, vs));
     if (vj.name === 'ObjectEntity') throw new Error('ObjectEntity 请使用 tilePosition 专用移动接口');
-    const d = vj.data;
-    if (!d || typeof d !== 'object') throw new Error(`${vj.name} 缺少 data`);
-    const put = (obj, key, label) => { if (!obj || typeof obj !== 'object') throw new Error(`${vj.name} 缺少 ${label}`); obj[key] = [x, y]; };
-    if (vj.name === 'MonsterEntity') {
-      put(d.movementState, 'position', 'movementState');
-      // Keep spawnPosition in sync when present; otherwise a respawning monster could jump back.
-      if (d.scriptStorage && Array.isArray(d.scriptStorage.spawnPosition)) d.scriptStorage.spawnPosition = [x, y];
-    } else if (vj.name === 'NpcEntity') put(d.movementController, 'position', 'movementController');
-    else if (vj.name === 'StagehandEntity') put(d, 'position', 'position');
-    else if (vj.name === 'VehicleEntity') put(d.state && d.state.movement, 'position', 'state.movement');
-    else if (vj.name === 'ItemDropEntity') put(d, 'position', 'position');
-    else throw new Error(`暂不支持移动 ${vj.name}`);
+    setStoredEntityPositionFields(vj, x, y);
     const enc = encodeVersionedJSON(vj), out = new Uint8Array(raw.length - (ve - vs) + enc.length);
     out.set(raw.subarray(0, vs), 0); out.set(enc, vs); out.set(raw.subarray(ve), vs + enc.length);
     entries[oi].value = await deflateZlib(out);
     const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
     return { bytes, type: vj.name, oldByteLength: inputBytes.length, newByteLength: bytes.length };
+  }
+  // Move a non-ObjectEntity to any world position, relocating its whole VersionedJson span when
+  // the 32×32 entity sector changes. Fields are updated according to the concrete entity type.
+  async function moveEntityToSector(inputBytes, fromSectorKeyHex, slot, x, y) {
+    const global = typeof window !== 'undefined' ? window : globalThis;
+    x = Number(x); y = Number(y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('实体位置必须是有限数字');
+    const rx = Math.floor(x / 32), ry = Math.floor(y / 32);
+    if (rx < 0 || ry < 0 || rx > 65535 || ry > 65535) throw new Error('实体位置超出 sector 范围');
+    const toKey = Uint8Array.of(2, (rx >> 8) & 255, rx & 255, (ry >> 8) & 255, ry & 255), toSectorKey = keyHex(toKey);
+    if (toSectorKey === fromSectorKeyHex) { const r = await setEntityPosition(inputBytes, fromSectorKeyHex, slot, x, y); return { ...r, toSectorKey, toSlot: slot, sameSector: true }; }
+    const db = new global.ShipWorldLib.BTreeDB5(inputBytes); if (db.name !== 'World4') throw new Error('不是 World4');
+    const entries = global.ShipWorldWriter.collectEntries(db), si = entries.findIndex((e) => keyHex(e.key) === fromSectorKeyHex), di = entries.findIndex((e) => keyHex(e.key) === toSectorKey);
+    if (si < 0) throw new Error(`找不到 entity sector ${fromSectorKeyHex}`);
+    const raw = await global.ShipWorldLib.inflateZlib(entries[si].value), r = new global.ShipWorldLib.Reader(raw), n = r.varint();
+    if (!Number.isInteger(slot) || slot < 0 || slot >= n) throw new Error(`slot ${slot} 越界（${n}）`);
+    const spans = []; for (let i = 0; i < n; i++) { const s = r.pos; global.ShipWorldLib.readVersionedJSON(r); spans.push([s, r.pos]); }
+    const vs = spans[slot][0], ve = spans[slot][1], vj = global.ShipWorldLib.readVersionedJSON(new global.ShipWorldLib.Reader(raw, vs));
+    setStoredEntityPositionFields(vj, x, y);
+    const enc = encodeVersionedJSON(vj);
+    const srcOut = []; pushVarint(srcOut, n - 1); for (let i = 0; i < n; i++) if (i !== slot) for (let p = spans[i][0]; p < spans[i][1]; p++) srcOut.push(raw[p]);
+    entries[si].value = await deflateZlib(Uint8Array.from(srcOut));
+    let toSlot;
+    if (di >= 0) {
+      const dr = await global.ShipWorldLib.inflateZlib(entries[di].value), rr = new global.ShipWorldLib.Reader(dr), dn = rr.varint(); toSlot = dn;
+      const out = []; pushVarint(out, dn + 1); for (let p = rr.pos; p < dr.length; p++) out.push(dr[p]); for (let p = 0; p < enc.length; p++) out.push(enc[p]);
+      entries[di].value = await deflateZlib(Uint8Array.from(out));
+    } else {
+      toSlot = 0; const out = []; pushVarint(out, 1); for (let p = 0; p < enc.length; p++) out.push(enc[p]);
+      entries.push({ key: toKey, value: await deflateZlib(Uint8Array.from(out)) });
+    }
+    const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
+    return { bytes, type: vj.name, toSectorKey, toSlot, sameSector: false, oldByteLength: inputBytes.length, newByteLength: bytes.length };
   }
   async function clearCentralBackground(inputBytes) {
     const global = typeof window !== 'undefined' ? window : globalThis;
@@ -429,7 +466,7 @@
     const bytes = global.ShipWorldWriter.buildBTree(entries, { blockSize: db.blockSize, keySize: db.keySize, name: db.name });
     return { bytes, cleared: before, hadField: had, oldByteLength: inputBytes.length, newByteLength: bytes.length };
   }
-  global.ShipWorldEdit = { applyTileEdits, parseTileSector, tileKey, keyHex, deflateZlib, encodeVersionedJSON, setShipLevel, readPlayerEntity, playerShipSummary, editPlayerShipFields, applyEntitySectorOrders, deleteEntitySlot, setObjectEntityTilePosition, moveObjectEntityToSector, appendObjectEntity, setObjectEntityProperties, setObjectEntityWireNodes, setEntityPosition, readEntitySlot, clearCentralBackground, clearStructureBlocks, deleteCentralBackgroundField };
+  global.ShipWorldEdit = { applyTileEdits, parseTileSector, tileKey, keyHex, deflateZlib, encodeVersionedJSON, setShipLevel, readPlayerEntity, playerShipSummary, editPlayerShipFields, applyEntitySectorOrders, deleteEntitySlot, setObjectEntityTilePosition, moveObjectEntityToSector, appendObjectEntity, setObjectEntityProperties, setObjectEntityWireNodes, setEntityPosition, moveEntityToSector, readEntitySlot, clearCentralBackground, clearStructureBlocks, deleteCentralBackgroundField };
 
 
 

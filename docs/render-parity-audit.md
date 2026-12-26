@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod268** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod269** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -498,3 +498,10 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - New `ShipWorldEdit.setEntityPosition(bytes,sectorKey,slot,x,y)` edits the correct per-type field in place, re-encodes only that VersionedJson span and rebuilds BTree once. It deliberately rejects ObjectEntity (uses tilePosition-specific atomic move) and unknown types.
 - `shipMovePickedEntity` now lets existing non-Object creature/drop selections be moved within the SAME entity sector with numeric world coordinates (fractional allowed), pushes existing entity snapshot for Ctrl+Z/Ctrl+Y, and explicitly refuses cross-sector creature moves for now (no span relocation yet).
 - test-beta-features.mjs now 35/35: added movement checks for Monster/NPC/Stagehand/Vehicle/ItemDrop, verifying updated field arrays and Monster spawnPosition. Still NOT implemented: creating/placing new NPC/Monster/Stagehand/Vehicle/ItemDrop from catalog, full cross-sector move, general creature sprite loading beyond fixture custom art/object-art fallback, full per-type property editors, dungeon-side creature authoring, and vanilla monster/NPC catalogs. Mod adaptation still later.
+
+
+### mod269 non-ObjectEntity cross-sector movement complete for existing ship entities
+- Refactored type-specific position mutation into `setStoredEntityPositionFields(vj,x,y)` shared by same-sector and cross-sector paths.
+- New `ShipWorldEdit.moveEntityToSector(bytes,fromSector,slot,x,y)` supports MonsterEntity, NpcEntity, StagehandEntity, VehicleEntity, ItemDropEntity: computes target 32×32 sector from floored world coordinates, updates concrete position field(s), removes VersionedJson span from source sector (renumber via compacted list), appends to destination sector (reuse or create), single BTree rebuild.
+- `shipMovePickedEntity` now moves these existing entities across sectors and updates summary sectorKey/slot/sectorCount, pick state, draw order cache, undo/redo snapshot. UI text reports old→new sector/slot.
+- test-beta-features.mjs now 36/36: added cross-sector relocation checks for all five types, re-reading raw target sector slot verifies type, position field and Monster spawnPosition. Still NOT implemented: creating/duplicating new creature entities, general sprites/catalogs/property editors, dungeon-side creature placement, Mod adaptation.
