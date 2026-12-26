@@ -40,7 +40,7 @@
 - **真实接线模式**：读取并编辑 `ObjectEntity` 的输入/输出接线记录；一次连接同时更新输出端与输入端的真实存档字段
 - **光源预览**：按对象朝向的 `lightPosition`、`beamAngle`、`pointBeam`、`beamAmbience` 和灯光颜色投射预览；光束会在船体阻挡格处截断
 - **导出渲染图**：在当前视图手动拖框，按当前可见图层与方向导出透明底 PNG
-- 已有 Monster / NPC / Stagehand / Vehicle / ItemDrop 实体：支持修改世界坐标（含跨 entity sector 自动迁移并重编号 slot），写回各自真实的 VersionedJson 字段并撤销；完整的新建、通用生物精灵与属性编辑仍在开发中
+- 已有 Monster / NPC / Stagehand / Vehicle / ItemDrop 实体：支持修改世界坐标（含跨 entity sector 自动迁移并重编号 slot），以及 Ctrl+C / Ctrl+V 或“复制到旁格”克隆成新实体副本（NPC 自动分配新唯一 ID）；均写回真实的 VersionedJson 字段并支持撤销。仍不能从完整的原版生物目录凭空新建，通用生物精灵与完整属性编辑也在开发中
 - 同层画序手动修正、导出时写回 entity sector 顺序；`ship.level` / `.player` 兼容辅助；Structure 清理等工具
 
 ## 接线模式

@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod269** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod270** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -505,3 +505,10 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 - New `ShipWorldEdit.moveEntityToSector(bytes,fromSector,slot,x,y)` supports MonsterEntity, NpcEntity, StagehandEntity, VehicleEntity, ItemDropEntity: computes target 32×32 sector from floored world coordinates, updates concrete position field(s), removes VersionedJson span from source sector (renumber via compacted list), appends to destination sector (reuse or create), single BTree rebuild.
 - `shipMovePickedEntity` now moves these existing entities across sectors and updates summary sectorKey/slot/sectorCount, pick state, draw order cache, undo/redo snapshot. UI text reports old→new sector/slot.
 - test-beta-features.mjs now 36/36: added cross-sector relocation checks for all five types, re-reading raw target sector slot verifies type, position field and Monster spawnPosition. Still NOT implemented: creating/duplicating new creature entities, general sprites/catalogs/property editors, dungeon-side creature placement, Mod adaptation.
+
+
+### mod270 clone existing non-ObjectEntity creatures into new persistent entities
+- New `ShipWorldEdit.appendEntity(bytes,x,y,vj)` encodes any supported non-Object entity (MonsterEntity/NpcEntity/StagehandEntity/VehicleEntity/ItemDropEntity), updates type-specific position fields, selects/creates the 32×32 target sector and appends its VersionedJson slot with one BTree rebuild.
+- Ship entity clipboard generalized from Object-only to Object + creature entities. `Ctrl+C` on existing Monster/NPC/Stagehand/Vehicle/ItemDrop captures raw VJ; `Ctrl+V` at hover or “复制到旁格” appends a NEW entity clone. Non-empty uniqueId and NpcEntity receive fresh generated unique ids to avoid duplicate identities; null stays null. New summary is inserted, selection/order caches updated, object-art preload invoked, tile/entity snapshot supports Ctrl+Z/Ctrl+Y.
+- test-beta-features.mjs now 38/38: direct append tests for all five raw fixture types verify persisted type and position fields (plus Monster spawnPosition); UI clipboard path clones NPC with a different non-empty uniqueId and undo removes it.
+- Still NOT implemented: creating a completely new NPC/monster from a vanilla catalog without an existing sample, full per-type property editor, general monster/NPC/vehicle/stagehand/item sprites beyond existing fixture custom art/fallback markers, dungeon-side creature authoring/export, Mod adaptation. Cloning NpcEntity requires evaluation in-game (new uniqueId is generated from the same hex helper as ObjectEntity; semantics of every NPC type are not guaranteed).

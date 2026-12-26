@@ -556,7 +556,8 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
   }
   function updateShipEntityClipboardStatus() {
     const el = byId('shipEntityClipboardStatus'); if (!el) return;
-    el.textContent = shipObjectClipboard && shipClipboardKind === 'object' ? `对象剪贴板：${shipObjectClipboard.data?.name || '(无名)'} ObjectEntity · 鼠标移到目标格按 Ctrl+V 粘贴` : '对象剪贴板为空。复制实体后，把鼠标移到目标格按 Ctrl+V 粘贴新对象。';
+    const c = shipObjectClipboard;
+    el.textContent = c && (shipClipboardKind === 'object' || shipClipboardKind === 'entity') ? `实体剪贴板：${c.label || c.data?.name || c.data?.type || '(无名)'} · ${c.name} · 鼠标移到目标格按 Ctrl+V 粘贴新副本` : '实体剪贴板为空。复制实体后，把鼠标移到目标格按 Ctrl+V 粘贴新对象/生物副本。';
   }
   function newShipEntityUniqueId() {
     const b = new Uint8Array(16); try { crypto.getRandomValues(b); } catch (_) { for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256); }
@@ -564,12 +565,12 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
   }
   async function shipCopyPickedObject() {
     const e = pickedEntity; if (!e) return false;
-    if (e.type !== 'ObjectEntity') { setShipStatus('目前只支持复制 ObjectEntity；Monster/ItemDrop 等留在生物层。'); return false; }
+    if (!['ObjectEntity', 'MonsterEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity', 'ItemDropEntity'].includes(e.type)) { setShipStatus(`暂不支持复制 ${e.type}。`); return false; }
     try {
       const vj = await window.ShipWorldEdit.readEntitySlot(shipSourceBytes, e.sectorKey, e.slot);
-      shipObjectClipboard = { name: vj.name, version: vj.version, data: JSON.parse(JSON.stringify(vj.data)) };
-      shipClipboardKind = 'object'; updateShipEntityClipboardStatus();
-      setShipStatus(`已复制 Object ${e.name || '(无名)'} 到对象剪贴板；鼠标移到目标格按 Ctrl+V 粘贴新对象。`);
+      shipObjectClipboard = { name: vj.name, version: vj.version, label: e.name || '', data: JSON.parse(JSON.stringify(vj.data)) };
+      shipClipboardKind = vj.name === 'ObjectEntity' ? 'object' : 'entity'; updateShipEntityClipboardStatus();
+      setShipStatus(`已复制 ${vj.name.replace(/Entity$/, '')} ${e.name || '(无名)'} 到实体剪贴板；鼠标移到目标格按 Ctrl+V 粘贴新副本。`);
       return true;
     } catch (err) { setShipStatus(`复制对象失败：${err.message || err}`); return false; }
   }
@@ -1023,10 +1024,33 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
       return true;
     } catch (err) { setShipStatus(`粘贴对象失败：${err.message || err}`); return false; }
   }
+  async function shipPasteCreatureClipboardAt(point) {
+    const v = shipObjectClipboard; if (!v || shipClipboardKind !== 'entity') return false;
+    if (!point) { setShipStatus('先把鼠标移到目标位置，再按 Ctrl+V 粘贴实体副本。'); return false; }
+    const x = Number(point.x), y = Number(point.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || Math.floor(x) >= ship.width || Math.floor(y) >= ship.height) { setShipStatus('实体粘贴位置超出地图范围。'); return false; }
+    const copy = JSON.parse(JSON.stringify({ name: v.name, version: v.version, data: v.data }));
+    // Duplicated NPCs must not share an identity/uniqueId. Null/absent IDs stay null; non-empty IDs
+    // (including Monsters spawned with persistence identity) receive a fresh UUID-like id.
+    if (v.name === 'NpcEntity' || copy.data.uniqueId) copy.data.uniqueId = newShipEntityUniqueId();
+    const before = captureShipEntitySnapshot();
+    try {
+      const r = await window.ShipWorldEdit.appendEntity(shipSourceBytes, x, y, copy);
+      shipSourceBytes = r.bytes;
+      const dest = ship.entities.filter((z) => z.sectorKey === r.toSectorKey);
+      dest.forEach((z) => { z.sectorCount = dest.length + 1; });
+      const d = copy.data, summary = { type: r.type, name: v.label || d.name || d.type || '', x, y, direction: '', orientationIndex: null, interactive: !!d.interactive, uniqueId: typeof d.uniqueId === 'string' ? d.uniqueId : '', inputWireNodes: [], outputWireNodes: [], sectorKey: r.toSectorKey, slot: r.toSlot, sectorCount: dest.length + 1 };
+      ship.entities.push(summary); pickedEntity = summary; pickCandidates = [summary]; shipSelectedEntities = [summary]; shipTileSelection = null; buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); preloadShipObjectArt(); scheduleDraw(); pushShipEntityHistory(before);
+      byId('shipEntityEditStatus').textContent = `已粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本 → sector ${r.toSectorKey} slot ${r.toSlot}；Ctrl+Z 可撤销。`;
+      setShipStatus(`已在 (${x}, ${y}) 粘贴 ${r.type.replace(/Entity$/, '')} ${summary.name || '(无名)'} 副本。`);
+      return true;
+    } catch (err) { setShipStatus(`粘贴实体失败：${err?.message || err}`); return false; }
+  }
   async function shipCopySelectionOrEntity() { if (shipTileSelection) shipCopyTileSelection(); else if (pickedEntity) await shipCopyPickedObject(); }
-  async function shipPasteClipboardAuto() { if (shipClipboardKind === 'object' && shipObjectClipboard) return shipPasteObjectEntityAt(hover || selectedCell); return shipPasteTileClipboard(); }
+  async function shipPasteClipboardAuto() { if (shipClipboardKind === 'object' && shipObjectClipboard) return shipPasteObjectEntityAt(hover || selectedCell); if (shipClipboardKind === 'entity' && shipObjectClipboard) return shipPasteCreatureClipboardAt(hover || selectedCell); return shipPasteTileClipboard(); }
   async function shipDuplicatePickedEntity() {
-    const e = pickedEntity; if (!e || e.type !== 'ObjectEntity') { setShipStatus('先选中一个 ObjectEntity，再复制到旁格。'); return; }
+    const e = pickedEntity; if (!e) { setShipStatus('先选中一个实体，再复制到旁格。'); return; }
+    if (e.type !== 'ObjectEntity') { if (await shipCopyPickedObject()) await shipPasteCreatureClipboardAt({ x: Number(e.x) + 1, y: Number(e.y) }); return; }
     const x = Math.round(e.x) + 1, y = Math.round(e.y); if (x >= ship.width || y < 0 || y >= ship.height) { setShipStatus('旁格超出地图范围。'); return; }
     if (await shipCopyPickedObject()) await shipPasteObjectEntityAt({ x, y });
   }
@@ -2904,8 +2928,9 @@ async function openShipView() {
     validateObjectPlacement: shipValidateObjectPlacement,
     getStrictPlacementContext: () => { const c = shipBuildPlacementContext(); return { oldSpaces: c.oldSpaces.size, objectMaterialCells: c.objectMaterialCells.size, objectCollisionCells: c.objectCollisionCells.size, approximateOldObjects: c.approxOld, missingOldVolume: c.missingOldVolume, protectedIds: [...c.protectedIds] }; },
     getOrientationPlacementReason: (name, x, y, index) => { const c = shipBuildPlacementContext(); return shipOrientationPlacementReason(c, name, index, x, y); },
-    setObjectClipboardForTest: (v) => { shipObjectClipboard = v; shipClipboardKind = 'object'; return true; },
+    setObjectClipboardForTest: (v, kind = 'object') => { shipObjectClipboard = v; shipClipboardKind = kind; return true; },
     pasteObjectEntityAt: shipPasteObjectEntityAt,
+    pasteCreatureClipboardAt: shipPasteCreatureClipboardAt,
     getWireNodes: () => shipAllWireNodes().map((n) => ({ ...shipWireNodeKeyParts(n), name: n.e.name })),
     getWireConnections: () => shipWireConnections().map((c) => ({ key: c.key, from: shipWireNodeSummary(c.from), to: shipWireNodeSummary(c.to) })),
     enterWireMode: enterShipWireMode, exitWireMode: exitShipWireMode, deleteSelectedWire: shipWireDeleteSelected,
