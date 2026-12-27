@@ -1,0 +1,14 @@
+{
+  "name": "starbound-dungeon-sketcher",
+  "version": "0.1.10-beta",
+  "private": true,
+  "description": "Local browser editor for Starbound / OpenStarbound dungeon maps and shipworld files.",
+  "scripts": {
+    "test:pure": "node maintenance/run-pure-tests.mjs",
+    "audit:source": "node maintenance/audit-source-health.mjs",
+    "audit:payload": "node maintenance/audit-startup-payload.mjs",
+    "audit": "npm run audit:source && npm run audit:payload",
+    "test:browser": "node tests/test-ship-strict-placement.mjs && node tests/test-beta-features.mjs",
+    "test": "npm run test:pure && npm run audit && npm run test:browser"
+  }
+}

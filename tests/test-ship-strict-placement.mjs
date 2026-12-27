@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const fixture = path.join(here, 'docs', 'live-oracle', 'gic-clean.shipworld');
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..');
+const fixture = path.join(root, 'docs', 'live-oracle', 'gic-clean.shipworld');
 const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const profile = 'C:\\osbtest_edge_maprange_\\stricttest_profile';
 const port = 9322;

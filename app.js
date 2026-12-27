@@ -97,19 +97,6 @@ function markBaseEditCell(x, y) {
     h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
     return ((h ^ (h >>> 16)) >>> 0) % variants;
   }
-  function hueFromHexColor(hex) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0;
-    const value = parseInt(m[1], 16), r = (value >> 16) & 255, g = (value >> 8) & 255, b = value & 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), spread = max - min;
-    if (!spread) return 0;
-    let hue = max === r ? (g - b) / spread + (g < b ? 6 : 0) : max === g ? (b - r) / spread + 2 : (r - g) / spread + 4;
-    return Math.round(hue * 60);
-  }
-  function ensureHueArray(layer) {
-    const w = layer.width || state.map.width, h = layer.height || state.map.height;
-    if (!Array.isArray(layer.hueShifts) || layer.hueShifts.length !== w * h) layer.hueShifts = new Array(w * h).fill(null);
-    return layer.hueShifts;
-  }
   function layerHueAt(layer, x, y) {
     if (!layer || !(Array.isArray(layer.hueShifts) || ArrayBuffer.isView(layer.hueShifts))) return null;
     const value = layer.hueShifts[y * (layer.width || state.map.width) + x];
@@ -149,9 +136,6 @@ function markBaseEditCell(x, y) {
   function isMaterialLegalForLayer(entry, layerName) {
     if (layerName !== 'back') return true;
     return !isLiquidMaterialEntry(entry) && !entryIsForegroundOnly(entry);
-  }
-  function selectedMaterialIsForegroundOnly() {
-    const f = selectedEntry(); return f?.ts.kind === 'materials' && entryIsForegroundOnly(f.entry);
   }
   function selectedMaterialIsIllegalBack() {
     const f = selectedEntry(); return f?.ts.kind === 'materials' && !isMaterialLegalForLayer(f.entry, 'back');
@@ -271,9 +255,6 @@ function markBaseEditCell(x, y) {
   }
   function objectLayer(name, id = 3) {
     return { id, name, type: 'objectgroup', draworder: 'topdown', x: 0, y: 0, opacity: 1, visible: true, objects: [] };
-  }
-  function nextLayerId() {
-    return (state.map?.layers || []).reduce((max, layer) => Math.max(max, Number(layer.id) || 0), 0) + 1;
   }
   function isClearBrushEntry(entry) {
     return String(entry?.properties?.clear ?? '').toLowerCase() === 'true';
@@ -429,81 +410,6 @@ function markBaseEditCell(x, y) {
     const path = normalizePath(entry?.imagePath || '').toLowerCase();
     if (path.includes('/packed/materials/') || path.includes('/tiles/materials/')) return entry.imagePath;
     return findPackedMaterialImage(entry?.imagePath || '');
-  }
-  // classicmaterialtemplate.config 的 pieces：源图 crop 和相对 tile 左下角、y 向上的放置偏移。
-  const CLASSIC_EDGE_RECTS = {
-    leftTopEdge: [0, 12, 4, 4], leftBottomEdge: [0, 16, 4, 4],
-    rightTopEdge: [12, 12, 4, 4], rightBottomEdge: [12, 16, 4, 4],
-    topLeftEdge: [4, 8, 4, 4], topRightEdge: [8, 8, 4, 4],
-    bottomLeftEdge: [4, 20, 4, 4], bottomRightEdge: [8, 20, 4, 4],
-    cornerUL: [0, 8, 4, 4], cornerUR: [12, 8, 4, 4], cornerLL: [0, 20, 4, 4], cornerLR: [12, 20, 4, 4],
-    innerUL: [0, 0, 4, 4], innerUR: [4, 0, 4, 4], innerLL: [0, 4, 4, 4], innerLR: [4, 4, 4, 4]
-  };
-  function classicMaterialName(entry) {
-    return baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').replace(/\.png$/i, '').toLowerCase();
-  }
-  function drawClassicMaterialEdges(layer, z) {
-    const w = layer.width || state.map.width, h = layer.height || state.map.height, data = layer.data;
-    const names = new Array(w * h).fill('');
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const gid = data[y * w + x]; if (!gid) continue;
-      const f = findEntry(gid); if (!f || f.ts.kind !== 'materials' || isSurfaceEntry(f.entry) || isMarkerEntry(f.ts, f.entry)) continue;
-      if (materialTemplateFor(f.entry) === 'classic') names[y * w + x] = `${classicMaterialName(f.entry)}|${layerHueAt(layer, x, y) ?? 0}`;
-    }
-    const tileW = (Number(layer.tilewidth) || state.map.tilewidth) * z, tileH = (Number(layer.tileheight) || state.map.tileheight) * z, sx = tileW / 8, sy = tileH / 8;
-    ctx.save(); ctx.globalAlpha = (layer.opacity ?? 1) * ((state.renderExporting || layer.fullOpacity || layer.name === state.activeLayer) ? 1 : 0.74);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const name = names[y * w + x]; if (!name) continue;
-      const f = findEntry(data[y * w + x]); const img = f?.entry ? getImage(f.entry) : null;
-      if (!img?.complete || img.naturalWidth < 16 || img.naturalHeight < 24) continue;
-      const same = (dx, dy) => { const nx = x + dx, ny = y + dy; return nx >= 0 && ny >= 0 && nx < w && ny < h && names[ny * w + nx] === name; };
-      const up = same(0, -1), down = same(0, 1), left = same(-1, 0), right = same(1, 0);
-      const ul = same(-1, -1), ur = same(1, -1), dl = same(-1, 1), dr = same(1, 1);
-      const tileX = x * tileW, tileBottom = (y + 1) * tileH;
-      const colorOffset = materialColorOffset('classic', entryIsColorable(f.entry) ? state.materialColorRow : 0);
-      const variant = tileVariantIndex(x, y, layer.name, entryVariantCount(f.entry));
-      const tileHue = layerHueAt(layer, x, y); if (tileHue) ctx.filter = `hue-rotate(${tileHue}deg)`;
-      const piece = (key, ox, oy) => { const r = CLASSIC_EDGE_RECTS[key]; if (r) ctx.drawImage(img, r[0] + colorOffset.x + 16 * variant, r[1] + colorOffset.y, r[2], r[3], tileX + ox * sx, tileBottom - (oy + r[3]) * sy, r[2] * sx, r[3] * sy); };
-      if (!right) {
-        if (!ur) { piece('rightTopEdge', 8, 4); if (!up) piece('cornerUR', 8, 8); } else piece('innerUL', 8, 4);
-        if (!dr) { piece('rightBottomEdge', 8, 0); if (!down) piece('cornerLR', 8, -4); } else piece('innerLL', 8, 0);
-      }
-      if (!left) {
-        if (!ul) { piece('leftTopEdge', -4, 4); if (!up) piece('cornerUL', -4, 8); } else piece('innerUR', -4, 4);
-        if (!dl) { piece('leftBottomEdge', -4, 0); if (!down) piece('cornerLL', -4, -4); } else piece('innerLR', -4, 0);
-      }
-      if (!up) { if (!ur) piece('topRightEdge', 4, 8); if (!ul) piece('topLeftEdge', 0, 8); }
-      if (!down) { if (!dr) piece('bottomRightEdge', 4, -4); if (!dl) piece('bottomLeftEdge', 0, -4); }
-      ctx.filter = 'none';
-    }
-    ctx.restore();
-  }
-  // rowtemplate.config：原木 12×12 的 left / center / right / single 由左右邻居决定，放在 tile 的 (-2,-2)。
-  const ROW_PIECE_RECTS = { left: [0, 0, 12, 12], center: [0, 12, 12, 12], right: [0, 24, 12, 12], single: [0, 36, 12, 12] };
-  function drawRowMaterialTiles(layer, z) {
-    const w = layer.width || state.map.width, h = layer.height || state.map.height, data = layer.data;
-    const names = new Array(w * h).fill('');
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const gid = data[y * w + x]; if (!gid) continue;
-      const f = findEntry(gid); if (!f || f.ts.kind !== 'materials' || isSurfaceEntry(f.entry) || isMarkerEntry(f.ts, f.entry)) continue;
-      if (materialTemplateFor(f.entry) === 'row') names[y * w + x] = baseName(f.entry.imagePath || '').replace(/^\d+[_-]/, '').toLowerCase();
-    }
-    const tileW = state.map.tilewidth * z, tileH = state.map.tileheight * z, sx = tileW / 8, sy = tileH / 8;
-    ctx.save(); ctx.globalAlpha = (layer.opacity ?? 1) * ((state.renderExporting || layer.name === state.activeLayer) ? 1 : 0.74);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const name = names[y * w + x]; if (!name) continue;
-      const f = findEntry(data[y * w + x]); const img = f?.entry ? getImage(f.entry) : null;
-      if (!img?.complete || img.naturalWidth < 12 || img.naturalHeight < 48) continue;
-      const left = x > 0 && names[y * w + x - 1] === name, right = x < w - 1 && names[y * w + x + 1] === name;
-      const kind = left && right ? 'center' : left ? 'right' : right ? 'left' : 'single';
-      const r = ROW_PIECE_RECTS[kind], tileX = x * tileW, tileBottom = (y + 1) * tileH;
-      const colorOffset = materialColorOffset('row', entryIsColorable(f.entry) ? state.materialColorRow : 0);
-      const variant = tileVariantIndex(x, y, layer.name, entryVariantCount(f.entry));
-      const tileHue = layerHueAt(layer, x, y); if (tileHue !== null) ctx.filter = `hue-rotate(${tileHue}deg)`;
-      ctx.drawImage(img, r[0] + colorOffset.x, r[1] + colorOffset.y + 48 * variant, r[2], r[3], tileX - 2 * sx, tileBottom - 10 * sy, 12 * sx, 12 * sy);
-      ctx.filter = 'none';
-    }
-    ctx.restore();
   }
   // 通用模板求值器：移植 OpenStarbound TileDrawer::determineMatchingPieces 的规则语义。
   function templateNeighborAt(layer, x, y, w, h) {
@@ -2020,7 +1926,6 @@ function markBaseEditCell(x, y) {
     }
     if (skipped) setStatus(`跳过 ${skipped} 格：不能把 front 前景方块画在已有对象的占用格上（back 背景墙仍可画）。`);
   }
-  function inRect(c, r) { return !!r && c.x >= r.x && c.y >= r.y && c.x < r.x + r.w && c.y < r.y + r.h; }
   function floodFill(layer, start, value, region = null, blocked = null) {
     const old = layer.data[start.y * layer.width + start.x];
     const splitColor = old === value && old !== 0, startColor = splitColor ? tileFillColor(layer, start.x, start.y) : null;

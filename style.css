@@ -532,6 +532,21 @@ body.render-export-mode #mapCanvas { cursor: crosshair; }
 .render-export-lights { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .render-export-lights[hidden] { display: none !important; }
 .render-export-dialog .ship-mini { white-space: normal; line-height: 1.5; }
+.creature-catalog-overlay { position: fixed; inset: 0; z-index: 10050; display: grid; place-items: center; padding: 24px; background: rgba(2, 7, 14, .82); }
+.creature-catalog-overlay[hidden] { display: none !important; }
+.creature-catalog-dialog { width: min(1120px, 96vw); height: min(780px, 92vh); display: flex; flex-direction: column; overflow: hidden; color: #dce8f3; background: #101821; border: 1px solid #3a4b5d; border-radius: 10px; box-shadow: 0 20px 70px rgba(0, 0, 0, .55); }
+.creature-catalog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 16px 20px 10px; border-bottom: 1px solid #263647; }
+.creature-catalog-head h2 { margin: 0; font-size: 20px; } .creature-catalog-head h2 small { color: #8fb8d8; font-size: 12px; font-weight: normal; margin-left: 6px; }
+.creature-catalog-head p { margin: 5px 0 0; color: #91a6ba; font-size: 12px; } .creature-catalog-close { background: transparent; border: 0; color: #a9bbcc; font-size: 28px; cursor: pointer; }
+.creature-catalog-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 20px 4px; }
+.creature-catalog-tabs { display: flex; gap: 4px; } .creature-catalog-tabs button { background: #1a2836; color: #adc0d2; border: 1px solid #33485d; border-radius: 4px; padding: 5px 12px; cursor: pointer; } .creature-catalog-tabs button.active { background: #285a83; color: white; border-color: #4e93c4; }
+.creature-catalog-controls input[type="search"] { flex: 1; min-width: 180px; background: #0b1219; color: #e5f0fa; border: 1px solid #33485d; border-radius: 4px; padding: 6px 9px; } .creature-catalog-controls label { font-size: 12px; color: #a9bfd2; }
+.creature-catalog-stat { padding: 5px 20px 8px; color: #8fa8be; font-size: 12px; } .creature-catalog-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 10px; padding: 4px 20px 16px; }
+.creature-catalog-card { display: flex; gap: 10px; min-height: 112px; padding: 10px; background: #15212d; border: 1px solid #2c3e50; border-radius: 6px; } .creature-catalog-art { flex: 0 0 82px; height: 82px; display: grid; place-items: center; overflow: hidden; background: #0a1118; border-radius: 4px; }
+.creature-catalog-thumb { image-rendering: pixelated; background-repeat: no-repeat; } .creature-catalog-noimg { color: #6f8599; font-size: 10px; text-align: center; padding: 6px; }
+.creature-catalog-meta { min-width: 0; } .creature-catalog-meta h3 { margin: 1px 0 4px; font-size: 13px; overflow-wrap: anywhere; } .creature-catalog-meta p { margin: 5px 0; color: #9bb0c3; font-size: 11px; } .creature-catalog-meta code { display: block; color: #71899e; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-badges { display: flex; flex-wrap: wrap; gap: 4px; } .cc-badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #26394c; color: #a8bfd3; } .cc-badge.ok { background: #164b48; color: #8fe3d4; } .cc-badge.muted { background: #29313a; color: #8b96a3; }
+.creature-catalog-foot { padding: 8px 20px 12px; border-top: 1px solid #263647; text-align: center; } .creature-catalog-empty { grid-column: 1 / -1; padding: 40px; text-align: center; color: #8198ad; }
 
 
 /* P0 shipworld read-only viewer */

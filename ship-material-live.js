@@ -10,7 +10,6 @@ function virtualFile(bytes, path, type){
   try { Object.defineProperty(f, 'relativePath', {value: String(path).replace(/^\//, '')}); } catch(e) { try { f.relativePath = String(path).replace(/^\//, ''); } catch(_) {} }
   return f;
 }
-function field(text, re){ const m = re.exec(text); return m ? m[1] : null; }
 async function averageColorHex(bytes) {
   try {
     const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -47,10 +46,10 @@ async function ensure(ship, opts){
   for (const path of paths) {
     let text; try { text = await mods.loadText(path); } catch(e) { continue; }
     if (!text) continue;
-    const mid = field(text, /"materialId"\s*:\s*(\d+)/); if (!mid) continue;
-    const id = Number(mid); if (!want.has(id)) continue;
-    const nm = field(text, /"materialName"\s*:\s*"([^"]+)"/); if (!nm) continue;
-    const cand = {id, name:nm, path, text};
+    let parsed; try { parsed = root.StarboundJson.parseSbJson(text); } catch(e) { continue; }
+    const id = Number(parsed.materialId); if (!Number.isInteger(id) || !want.has(id)) continue;
+    const nm = parsed.materialName; if (typeof nm !== 'string' || !nm) continue;
+    const cand = {id, name:nm, path, text, json:parsed};
     let arr = candidates.get(id); if (!arr) { arr = []; candidates.set(id, arr); } arr.push(cand);
     chosen.set(id, cand); // later selected pak wins for viewer display
   }
@@ -76,7 +75,8 @@ async function ensure(ship, opts){
   }
   for (const c of chosen.values()) {
     const dir = c.path.slice(0, c.path.lastIndexOf('/') + 1);
-    const texName = field(c.text, /"texture"\s*:\s*"([^"]+)"/);
+    const mat = c.json, rp = mat.renderParameters && typeof mat.renderParameters === 'object' ? mat.renderParameters : mat, pick = (k) => rp[k] !== undefined ? rp[k] : mat[k];
+    const texName = pick('texture');
     if (!texName) { stats.errors.push('no texture field: '+c.name); continue; }
     let texPath = texName.startsWith('/') ? texName : dir + texName;
     let texBytes; try { texBytes = await mods.readBytes(texPath); } catch(e) {}
@@ -85,16 +85,16 @@ async function ensure(ship, opts){
     const fakeBase = String(c.name).replace(/[^A-Za-z0-9_.-]/g, '_');
     files.push(virtualFile(new TextEncoder().encode(c.text), 'tiles/materials/' + fakeBase + '.material', 'text/plain'));
     files.push(virtualFile(texBytes, 'tiles/materials/' + fakeBase + '.png', 'image/png'));
-    const tpl = field(c.text, /"renderTemplate"\s*:\s*"([^"]+)"/) || '';
+    const tpl = typeof pick('renderTemplate') === 'string' ? pick('renderTemplate') : '';
     let t = tpl.split('/').pop().replace(/\.config$/i, '').toLowerCase();
     const ct = cat.canonicalTemplate ? cat.canonicalTemplate(t) : null;
     if (ct) t = ct;
     else { let ok = false; if (tpl) { try { ok = await loadDynamicTemplate(tpl, t, c.text); } catch(e) {} } if (!ok) stats.unsupportedTemplates.push(String(c.name) + ' (' + t + ')'); }
-    const variants = Number(field(c.text, /"variants"\s*:\s*(\d+)/) || 1);
-    const multiColored = /"multiColored"\s*:\s*true/.test(c.text);
-    const foregroundOnly = /"foregroundOnly"\s*:\s*true/.test(c.text);
-    const lightTransparent = /"lightTransparent"\s*:\s*true/.test(c.text);
-    const z = Number(field(c.text, /"zLevel"\s*:\s*(-?\d+)/) || 0);
+    const variants = Number(pick('variants')) || 1;
+    const multiColored = pick('multiColored') === true;
+    const foregroundOnly = pick('foregroundOnly') === true;
+    const lightTransparent = pick('lightTransparent') === true;
+    const z = Number(pick('zLevel')) || 0;
     c.def = {t, x: texName, v: variants, c: multiColored, f: foregroundOnly, l: lightTransparent};
     c.z = z;
   try { c.colorHex = await averageColorHex(texBytes); } catch (_) {}

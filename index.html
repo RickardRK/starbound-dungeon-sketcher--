@@ -106,6 +106,7 @@
       <button class="primary" id="exportMapBtn">导出地图</button>
       <button class="primary" id="exportDungeonBtn">导出 .dungeon</button>
       <button id="exportRenderBtn" title="在当前画布上手动拖框选择区域，导出透明底渲染 PNG（只含当前可见图层，不含网格/选框等编辑器叠层）">导出渲染图</button>
+      <button id="dungeonCreatureCatalogBtn" title="只读浏览原版 Monster / NPC / Vehicle / Stagehand 来源目录与已提取真实精灵">生物目录（只读）</button>
     </div>
   </header>
 
@@ -590,6 +591,7 @@
         <span class="toolbar-sep"></span>
         <button id="shipEditSave" type="button" class="primary" title="把当前编辑导出为新的 .shipworld 副本，不写回原文件">导出副本 .shipworld</button>
         <button id="shipRenderExportBtn" type="button" title="在当前画布中拖框选择区域，导出透明底 PNG；只渲染当前可见的图层（不含网格/碰撞等诊断叠层）">导出渲染图</button>
+        <button id="shipCreatureCatalogBtn" type="button" title="只读浏览原版 Monster / NPC / Vehicle / Stagehand 来源目录与已提取真实精灵">生物目录（只读）</button>
         <button id="shipCloseBtn" type="button" title="Esc">关闭飞船预览</button>
       </div>
     </header>
@@ -767,6 +769,26 @@
             <div class="ship-edit-buttons"><button type="button" id="shipEntityRawLoad">读取当前 JSON</button><button type="button" id="shipEntityRawApply">应用 data JSON</button></div>
             <div id="shipEntityRawStatus" class="ship-mini">—</div>
           </details>
+          <details class="ship-details" id="shipEntityMonsterCard" style="margin-top:6px" hidden>
+            <summary>Monster 结构化属性（等级 / 行为开关 / 外观动作字段）</summary>
+            <div class="ship-props-grid">
+              <label>monsterLevel <input id="shipMonsterLevel" type="number" min="0" max="10000" step="1" /></label>
+              <label>facingDirection <select id="shipMonsterFacing"><option value="left">left</option><option value="right">right</option></select></label>
+              <label>activeSkillName <input id="shipMonsterActiveSkill" type="text" placeholder="空 = 默认" /></label>
+              <label>deathSound <input id="shipMonsterDeathSound" type="text" /></label>
+              <label><input id="shipMonsterAggressive" type="checkbox" /> aggressive</label>
+              <label><input id="shipMonsterDamageOnTouch" type="checkbox" /> damageOnTouch</label>
+            </div>
+            <div class="ship-mini">动画预览（仅影响编辑器画面；导出始终使用默认首帧） <select id="shipMonsterPreviewClip"><option value="">默认 clip</option></select></div>
+            <div class="ship-edit-buttons"><button type="button" id="shipMonsterFieldsLoad">读取当前字段</button><button type="button" id="shipMonsterFieldsApply">应用 Monster 属性</button></div>
+            <div id="shipMonsterFieldsStatus" class="ship-mini">这些是存档里的真实 MonsterEntity 字段；只写入内存副本，Ctrl+Z 可撤销。</div>
+          </details>
+          <details class="ship-details" id="shipEntityStructuredCard" style="margin-top:6px" hidden>
+            <summary id="shipEntityStructuredTitle">结构化属性</summary>
+            <div id="shipEntityStructuredFields" class="ship-props-grid"></div>
+            <div class="ship-edit-buttons"><button type="button" id="shipEntityStructuredLoad">读取当前字段</button><button type="button" id="shipEntityStructuredApply">应用结构化属性</button></div>
+            <div id="shipEntityStructuredStatus" class="ship-mini">字段来自当前实体的真实存档 data；只写入内存副本，Ctrl+Z 可撤销。</div>
+          </details>
         </section>
         <section class="ship-card panel" id="shipOrderCard">
           <h3>同层画序 · 默认 + 手动修正</h3>
@@ -837,7 +859,17 @@
 <script src="object-lights.js?v=mod276"></script>
 <script src="object-light-profiles.js?v=mod276"></script>
 <script src="render-lighting.js?v=mod276"></script>
-<script src="render-export.js?v=mod276"></script>
+  <script src="render-export.js?v=mod276"></script>
+  <script src="starbound-json.js?v=mod276"></script>
+  <script src="ship-lighting-projector.js?v=mod276"></script>
+ <script src="ship-entity-model.js?v=mod276"></script>
+ <script src="creature-animation.js?v=mod276"></script>
+ <script src="creature-structured-fields.js?v=mod276"></script>
+ <script src="creature-template-builder.js?v=mod276"></script>
+ <script src="vanilla-creature-catalog.js?v=mod276"></script>
+ <script src="vanilla-monster-static-sprites.js?v=mod276"></script>
+ <script src="creature-catalog-query.js?v=mod276"></script>
+ <script src="creature-catalog-ui.js?v=mod276"></script>
 <script src="object-containers.js?v=mod276"></script>
 <script src="treasure-pools.js?v=mod276"></script>
 <script src="official-marker-examples.js?v=mod276"></script>
@@ -853,25 +885,20 @@
 <script src="ship-material-z.js?v=mod276"></script>
 <script src="ship-material-catalog.js?v=mod276"></script>
 <script src="app.js?v=mod276"></script>
-<script src="ship-object-art.js?v=mod276"></script>
 <script src="ship-object-directives.js?v=mod276"></script>
 <script src="ship-monster-art.js?v=mod276"></script>
 <script src="ship-itemdrop-art.js?v=mod276"></script>
 <script src="ship-custom-art.js?v=mod276"></script>
 <script src="ship-recipe-art.js?v=mod276"></script>
-<script src="ship-vanilla-assets.js?v=mod276"></script>
 <script src="ship-mod-hints.js?v=mod276"></script>
 <script src="ship-object-mod-owners.js?v=mod276"></script>
 <script src="ship-material-mod-owners.js?v=mod276"></script>
 <script src="ship-image-directives.js?v=mod276"></script>
 <script src="ship-mod-assets.js?v=mod276"></script>
-<script src="ship-vanilla-ship-images.js?v=mod276"></script>
 <script src="ship-auto-art.js?v=mod276"></script>
 <script src="ship-object-name-hints.js?v=mod276"></script>
 <script src="ship-object-art-live.js?v=mod276"></script>
 <script src="ship-material-live.js?v=mod276"></script>
- <script src="ship-object-templates.js?v=mod276"></script>
- <script src="ship-object-template-supplement.js?v=mod276"></script>
  <script src="object-placement-constraints.js?v=mod276"></script>
  <script src="shipviewer.js?v=mod276"></script>
   <script>

@@ -60,6 +60,12 @@ Ship 中已有的以下实体已支持实际编辑，不再只是静态预览：
 
 NPC 复制会生成新唯一 ID。**尚不能在没有样本时从完整原版生物目录直接新建所有生物，也没有通用原版 NPC/Monster 动画图集**；这部分仍待后续实现与游戏内验证。
 
+检查面板已提供分类型结构化属性：Monster（等级、`aggressive`、`damageOnTouch`、`facingDirection`、`activeSkillName`、`deathSound`，以及真实 clip 预览选择）、NPC（行为开关、可交互、护甲禁用、朝向）、Stagehand（`scriptDelta`、`groupId`、成员上下限）、Vehicle（持久化、初始朝向）、ItemDrop（永久保存、物品数量）；更冷门的字段仍可使用原始 JSON 高级编辑。具真实帧定义的 Monster 在预览中播放提取出的默认帧动画，也可在 Monster 属性里切换该角色拥有的其他真实 clip 预览；导出固定取默认首帧。
+
+地牢与飞船工具条的 **生物目录（只读）** 可浏览原版 Monster / NPC / Vehicle / Stagehand 元数据并搜索；已提取真实帧的 Monster 会显示真实缩略图、动画标记和 clip 数量。该浏览器目前只读，不会凭空生成存档实体。
+
+当前 464 个 Monster 中已有 **352 个** 可显示真实原版素材：254 个为完整主表，33 个仅提取基础躯干（明确省略 fullbright/emissive 等附加层，标“部分层”），另有 65 个为多部件默认状态静态合成（标“实验”）；其余 112 个仍仅元数据或占位标记。954 个 clip 中 558 个使用原版动画 `cycle` 帧间隔，其余回退 120ms。多部件合成目前只生成默认静态图，不是完整 OSB 多部件动画状态机，部分 Boss/复杂部件仍会跳过。
+
 ---
 
 ## 导出透明底渲染图与灯光
@@ -130,3 +136,16 @@ Dungeon 和 Ship 操作一致：
 - 本工具与 Chucklefish、Starbound 或 OpenStarbound 官方无隶属关系。
 - 工具读取、显示的原版素材与数据版权归各自权利人所有，仅供拥有正版游戏的用户在本机编辑、预览与互操作；请勿单独转载或商业再分发原版素材。
 - 用户自己的地图、Mod 和 `.shipworld` 归原作者所有；导出的副本请自行备份保管。
+
+## 本地开发检查（可选）
+
+项目不需要构建工具，运行时也没有第三方 npm 依赖。安装 Node.js 后可在项目目录运行：
+
+```powershell
+npm run test:pure   # 快速纯模块/资源清单测试，不启动浏览器
+npm run audit       # 手写源码体积、零引用函数与 DOM 热点审计
+npm run test:browser # 严格放置与 Beta 浏览器回归（需要本地 8765 服务及开发夹具）
+npm test            # 全量；只在跨模块或阶段收尾时运行
+```
+
+测试源码位于 `tests/`；离线提取/合成与审计脚本位于 `maintenance/`。大型本地夹具和旧备份不属于公开运行包。

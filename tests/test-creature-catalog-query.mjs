@@ -1,0 +1,12 @@
+import fs from 'node:fs'; import vm from 'node:vm';
+const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'vanilla-monster-static-sprites.js', 'creature-catalog-query.js']) vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
+const Q = ctx.window.CreatureCatalogQuery; let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
+const st = Q.stats();
+check('catalog query totals across four kinds', st.monsters.total === 464 && st.npcs.total === 309 && st.vehicles.total === 18 && st.stagehands.total === 32, JSON.stringify(st));
+check('monster sprite/animation coverage stats', st.monsters.withSprite === 352 && st.monsters.animated === 157, JSON.stringify(st.monsters));
+check('search is case-insensitive across id/type/behavior/categories', Q.list('monsters', { query: 'GUARDIAN' }).some((r) => r.id === 'electricguardianboss') && Q.list('monsters', { query: 'walkingcritter' }).length > 0 && Q.list('monsters', { query: 'punchy' })[0].hasSprite === true);
+check('only animated sprites filter returns monsters whose default clip has multiple real frames', Q.list('monsters', { animatedOnly: true }).length === 157 && Q.list('monsters', { animatedOnly: true }).every((r) => r.animated && r.sprite.clips));
+check('only sprite filter returns 352 extracted monsters including experimental static composites', Q.list('monsters', { withSpritesOnly: true }).length === 352 && Q.list('monsters', { withSpritesOnly: true }).filter((r) => r.experimentalComposite).length === 65);
+check('results sorted and non-monster sprite coverage explicitly zero', Q.list('npcs').every((r, i, a) => i === 0 || a[i - 1].id.localeCompare(r.id) <= 0) && st.npcs.withSprite === 0 && st.vehicles.withSprite === 0 && st.stagehands.withSprite === 0);
+check('unknown kind rejected', (() => { try { Q.list('dragons'); return false; } catch { return true; } })());
+console.log(`SUMMARY ${p}/${p + f} passed; runtimeExceptions=0`); process.exit(f ? 1 : 0);

@@ -1,0 +1,13 @@
+import fs from 'node:fs'; import vm from 'node:vm';
+const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'creature-template-builder.js']) vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
+const C = ctx.window.STARBOUND_VANILLA_CREATURE_CATALOG, B = ctx.window.CreatureTemplateBuilder; let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
+const v = JSON.parse(B.buildMonsterVariant(C, 'punchy', 123456, {}));
+check('builds minimal OSB MonsterVariant payload from real catalog type', v.type === 'punchy' && v.seed === 123456 && JSON.stringify(v.uniqueParameters) === '{}' && Object.keys(v).length === 3);
+check('type lookup is case-insensitive but emits canonical catalog id', JSON.parse(B.buildMonsterVariant(C, 'SwanSong', 0)).type === 'swansong');
+check('custom uniqueParameters object is preserved', JSON.parse(B.buildMonsterVariant(C, 'rex', 1, { color: 'blue' })).uniqueParameters.color === 'blue');
+check('unknown type, invalid seed and non-object params rejected', ['dragonzord', 'constructor'].every((t) => { try { B.buildMonsterVariant(C, t, 1); return false; } catch { return true; } }) && [-1, 1.5, 4294967296, NaN].every((s) => { try { B.buildMonsterVariant(C, 'rex', s); return false; } catch { return true; } }) && (() => { try { B.buildMonsterVariant(C, 'rex', 1, []); return false; } catch { return true; } })());
+const d = B.buildMonsterData(C, 'rex', 123456, 320.5, 900.25, { facing: 'left', monsterLevel: 4 });
+const mv = d.movementState, sc = d.statusController;
+check('experimental Monster disk skeleton satisfies required OSB field containers', mv.position.join() === '320.5,900.25' && mv.velocity.join() === '0,0' && mv.facingDirection === 'left' && mv.movingDirection === 'left' && typeof mv.rotation === 'number' && mv.crouching === false && sc.statusProperties && Array.isArray(sc.ephemeralEffects) && d.effectEmitter.activeSources.length === 0 && d.damageOnTouch === false && d.aggressive === false && d.deathSound === 'deathPuff' && d.scriptStorage && d.dropPool.default === 'empty' && JSON.parse(d.monsterVariant).type === 'rex' && d.monsterLevel === 4 && d.uniqueId === null, JSON.stringify(d));
+check('Monster disk skeleton rejects invalid coordinates / negative level', (() => { try { B.buildMonsterData(C, 'rex', 1, -1, 2); return false; } catch { return true; } })() && (() => { try { B.buildMonsterData(C, 'rex', 1, 1, 2, { monsterLevel: -2 }); return false; } catch { return true; } })());
+console.log(`SUMMARY ${p}/${p + f} passed; runtimeExceptions=0`); process.exit(f ? 1 : 0);

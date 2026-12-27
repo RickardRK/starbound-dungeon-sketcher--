@@ -393,18 +393,11 @@
   // Move one non-ObjectEntity inside its existing entity sector. These types store their world
   // position under different VersionedJson paths; never force them into ObjectEntity.tilePosition.
   function setStoredEntityPositionFields(vj, x, y) {
-    const d = vj && vj.data;
-    if (!d || typeof d !== 'object') throw new Error(`${vj?.name || 'Entity'} 缺少 data`);
-    const put = (obj, key, label) => { if (!obj || typeof obj !== 'object') throw new Error(`${vj.name} 缺少 ${label}`); obj[key] = [x, y]; };
-    if (vj.name === 'MonsterEntity') {
-      put(d.movementState, 'position', 'movementState');
-      if (d.scriptStorage && Array.isArray(d.scriptStorage.spawnPosition)) d.scriptStorage.spawnPosition = [x, y];
-    } else if (vj.name === 'NpcEntity') put(d.movementController, 'position', 'movementController');
-    else if (vj.name === 'StagehandEntity') put(d, 'position', 'position');
-    else if (vj.name === 'VehicleEntity') put(d.state && d.state.movement, 'position', 'state.movement');
-    else if (vj.name === 'ItemDropEntity') put(d, 'position', 'position');
-    else if (vj.name === 'ObjectEntity') throw new Error('ObjectEntity 请使用 tilePosition 专用移动接口');
-    else throw new Error(`暂不支持移动 ${vj.name}`);
+    const global = typeof window !== 'undefined' ? window : globalThis, model = global.ShipEntityModel;
+    if (!model) throw new Error('ShipEntityModel 尚未加载');
+    if (!vj || !vj.data || typeof vj.data !== 'object') throw new Error(`${vj?.name || 'Entity'} 缺少 data`);
+    if (vj.name === 'ObjectEntity') throw new Error('ObjectEntity 请使用 tilePosition 专用移动接口');
+    model.setPosition(vj.data, vj.name, x, y);
     return vj;
   }
   async function setEntityPosition(inputBytes, sectorKeyHex, slot, x, y) {
