@@ -1567,7 +1567,12 @@ function drawEntityMarkers() {
   function shipCopyTileSelection() {
     const sel = shipTileSelection; if (!sel) return false;
     const entries = [], W = ship.width;
-    for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) if (sel.mask[(sel.y + y) * W + sel.x + x]) entries.push({ dx: x, dy: y, state: editableCellState(sel.x + x, sel.y + y) });
+    for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) {
+      const sx = sel.x + x, sy = sel.y + y, i = sy * W + sx; if (!sel.mask[i]) continue;
+      // Dungeon copies only the selected tile layer's values, never the other layer's cells.
+      if (sel.layer === 'fg') entries.push({ dx: x, dy: y, material: ship.fg[i], hue: ship.fgHue[i], variant: ship.fgColorVariant[i], collision: ship.collision[i], liquid: ship.liquid[i], dungeonId: ship.dungeonId[i] });
+      else entries.push({ dx: x, dy: y, material: ship.bg[i], hue: ship.bgHue[i], variant: ship.bgColorVariant[i] });
+    }
     shipClipboard = { w: sel.w, h: sel.h, layer: sel.layer, entries };
     shipClipboardKind = 'tile'; updateShipEntityClipboardStatus();
     setShipStatus(`已复制选区 ${sel.w}×${sel.h}（${entries.length} 格，${sel.layer}）→ 鼠标移到目标格按 Ctrl+V 粘贴`);
@@ -1575,15 +1580,19 @@ function drawEntityMarkers() {
   }
   function shipPasteTileClipboard() {
     const cb = shipClipboard; if (!cb) return false;
-    const base = hover || selectedCell; if (!base || !shipTileLayerName()) { setShipStatus('先选一个目标格，再 Ctrl+V 粘贴。'); return false; }
+    const base = hover || selectedCell, target = shipTileLayerName(); if (!base || !target) { setShipStatus('先选一个目标格，再 Ctrl+V 粘贴。'); return false; }
     pushShipEditHistory();
     const W = ship.width, H = ship.height, mask = new Uint8Array(W * H); let n = 0;
     for (const it of cb.entries) {
       const x = base.x + it.dx, y = base.y + it.dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const s = { ...it.state, x, y }; rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(x, y), s); mask[y * W + x] = 1; n++;
+      const s = editableCellState(x, y), k = shipCellKey(x, y);
+      // Preserve the destination's other layer and metadata. FG copies also carry collision/liquid/dungeon.
+      if (target === 'fg') { s.fg = it.material; s.fgHue = it.hue; s.fgColorVariant = it.variant; if (cb.layer === 'fg') { s.collision = it.collision; s.liquid = it.liquid; s.dungeonId = it.dungeonId; } }
+      else { s.bg = it.material; s.bgHue = it.hue; s.bgColorVariant = it.variant; }
+      rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(k, s); mask[y * W + x] = 1; n++;
     }
-    shipTileSelection = null; shipSetTileSelectionMask(mask, cb.layer); refreshAfterShipEdits();
-    setShipStatus(`已粘贴选区 ${n} 格（${cb.layer}），左上角位于 ${base.x},${base.y}。`);
+    shipTileSelection = null; shipSetTileSelectionMask(mask, target); refreshAfterShipEdits();
+    setShipStatus(`已粘贴选区 ${n} 格（${cb.layer} → ${target}），左上角位于 ${base.x},${base.y}；目标层另一层未被覆盖。`);
     return true;
   }
   function shipSelectAllTiles() {
@@ -1756,7 +1765,14 @@ function drawEntityMarkers() {
   }
   function shipCommitShipObjectMarquee(m) {
     const xa = Math.min(m.x1, m.x2), xb = Math.max(m.x1, m.x2), ya = Math.min(m.y1, m.y2), yb = Math.max(m.y1, m.y2);
-    const hits = ship.entities.filter((e) => Number.isFinite(e.x) && Number.isFinite(e.y) && e.x >= xa && e.x < xb + 1 && e.y >= ya && e.y < yb + 1);
+    const s = view.scale, H = ship.height, mr = { x: view.ox + xa * s, y: view.oy + (view.flipY ? H - (yb + 1) : ya) * s, w: (xb - xa + 1) * s, h: (yb - ya + 1) * s };
+    const hits = ship.entities.filter((e) => {
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) return false;
+      // Match dungeon object marquee: full visual AABB intersection, not only the entity origin.
+      const r = shipEntityScreenRect(e);
+      if (r) return r.x < mr.x + mr.w && r.x + r.w > mr.x && r.y < mr.y + mr.h && r.y + r.h > mr.y;
+      return e.x >= xa && e.x < xb + 1 && e.y >= ya && e.y < yb + 1;
+    });
     let merged;
     if (m.shiftKey) merged = [...new Set([...shipSelectedEntities, ...hits])];
     else if (m.ctrlKey || m.metaKey) merged = shipSelectedEntities.filter((e) => !hits.includes(e));
@@ -3079,6 +3095,10 @@ async function openShipView() {
   for (const b of document.querySelectorAll('#shipFillMode [data-ship-fill-mode]')) b.onclick = () => { shipFillMode = b.dataset.shipFillMode; for (const x of document.querySelectorAll('#shipFillMode [data-ship-fill-mode]')) x.classList.toggle('active', x === b); syncShipToolButtons(); setShipStatus(`填充模式：${b.title}`); };
   const shipUndoBtn = byId('shipUndoBtn'); if (shipUndoBtn) shipUndoBtn.onclick = undoShipEdit;
   const shipRedoBtn = byId('shipRedoBtn'); if (shipRedoBtn) shipRedoBtn.onclick = redoShipEdit;
+  const shipSelectionCopyBtn = byId('shipSelectionCopyBtn'); if (shipSelectionCopyBtn) shipSelectionCopyBtn.onclick = () => { if (shipTileSelection || pickedEntity) void shipCopySelectionOrEntity(); else setShipStatus('复制：请先用选择工具 (V) 框选前景/背景瓦片，或点选一个实体。'); };
+  const shipSelectionPasteBtn = byId('shipSelectionPasteBtn'); if (shipSelectionPasteBtn) shipSelectionPasteBtn.onclick = () => { if ((shipClipboardKind === 'object' || shipClipboardKind === 'entity') && shipObjectClipboard || shipClipboard) void shipPasteClipboardAuto(); else setShipStatus('粘贴：剪贴板为空，请先复制瓦片选区或实体。'); };
+  const shipSelectionAllBtn = byId('shipSelectionAllBtn'); if (shipSelectionAllBtn) shipSelectionAllBtn.onclick = () => shipSelectAllTiles();
+  const shipSelectionDeleteBtn = byId('shipSelectionDeleteBtn'); if (shipSelectionDeleteBtn) shipSelectionDeleteBtn.onclick = () => { if (!shipDeleteTileSelection()) setShipStatus('删除选区：请先在 前景/背景 层创建瓦片选区。'); };
   const shipFitViewBtn = byId('shipFitViewBtn'); if (shipFitViewBtn) shipFitViewBtn.onclick = fitShipView;
   const shipGridBtn = byId('shipGridBtn'); if (shipGridBtn) shipGridBtn.onclick = toggleShipGrid;
   const shipWireModeBtn = byId('shipWireModeBtn'); if (shipWireModeBtn) shipWireModeBtn.onclick = () => shipWireMode ? exitShipWireMode() : enterShipWireMode();
@@ -3119,6 +3139,10 @@ async function openShipView() {
     validateObjectPlacement: shipValidateObjectPlacement,
     getStrictPlacementContext: () => { const c = shipBuildPlacementContext(); return { oldSpaces: c.oldSpaces.size, objectMaterialCells: c.objectMaterialCells.size, objectCollisionCells: c.objectCollisionCells.size, approximateOldObjects: c.approxOld, missingOldVolume: c.missingOldVolume, protectedIds: [...c.protectedIds] }; },
     getOrientationPlacementReason: (name, x, y, index) => { const c = shipBuildPlacementContext(); return shipOrientationPlacementReason(c, name, index, x, y); },
+    setTileSelectionRectForTest: (layer, x, y, w, h) => { const W = ship.width, mask = new Uint8Array(W * ship.height); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (xx >= 0 && yy >= 0 && xx < W && yy < ship.height) mask[yy * W + xx] = 1; shipSetTileSelectionMask(mask, layer); scheduleDraw(); return shipTileSelection && { layer: shipTileSelection.layer, x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count }; },
+    getTileSelectionForTest: () => shipTileSelection ? { layer: shipTileSelection.layer, x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count } : null,
+    setHoverForTest: (x, y) => { hover = { x, y }; selectedCell = { x, y }; },
+    getCellForTest: (x, y) => editableCellState(x, y),
     setObjectClipboardForTest: (v, kind = 'object') => { shipObjectClipboard = v; shipClipboardKind = kind; return true; },
     pasteObjectEntityAt: shipPasteObjectEntityAt,
     pasteCreatureClipboardAt: shipPasteCreatureClipboardAt,

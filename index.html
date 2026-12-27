@@ -611,7 +611,7 @@
         
         <section class="panel ship-left-section">
           <h2>工具选项</h2>
-          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层点击选对象（Shift+单击循环候选）。空格+左键或中键拖动平移。</p>
+          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层单击或拖框多选（Shift 加选、Ctrl 减选）。工具条上有复制选区／粘贴／全选／删除选区按钮，也可用 Ctrl+C / Ctrl+V / Ctrl+A / Delete。空格+左键或中键拖动平移。</p>
           <input id="shipEditMode" type="checkbox" hidden />
           <input id="shipEntityPickMode" type="checkbox" hidden />
         <div id="shipPaintColorField" class="symmetry-field ship-paint-color-field">
@@ -637,7 +637,7 @@
           <div class="tool-group">
             <button type="button" class="tool bb-tool" data-ship-tool="paint" title="画笔 (B)：用当前表单的材质涂当前层；按笔刷大小拖动画连续笔触">✎</button>
             <button type="button" class="tool bb-tool" data-ship-tool="erase" title="橡皮擦 (E)：把当前层擦为空气">⌫</button>
-            <button type="button" class="tool bb-tool" data-ship-tool="select" title="选择 (V)：fg/bg 层拖框选区；objects/entities 层点击选择对象（Shift+单击循环候选）">⌖</button>
+            <button type="button" class="tool bb-tool" data-ship-tool="select" title="选择 (V)：fg/bg 层拖框选区；objects/entities 层点击或拖框选择实体（Shift 加选 / Ctrl 减选）">⌖</button>
             <button type="button" class="tool bb-tool" data-ship-tool="line" title="直线 (L)：拖动画直线（当前层材质）">╱</button>
             <button type="button" class="tool bb-tool" data-ship-tool="rect" title="矩形 (R)：拖动画实心矩形（当前层材质）">□</button>
             <button type="button" class="tool bb-tool" data-ship-tool="fill" title="填充 (F)：按填充模式把同材质区域填成当前层材质">▤</button>
@@ -653,6 +653,13 @@
           <div class="tool-group">
             <button type="button" class="icon-tool" id="shipUndoBtn" title="撤销 (Ctrl+Z)">↶</button>
             <button type="button" class="icon-tool" id="shipRedoBtn" title="重做 (Ctrl+Y / Ctrl+Shift+Z)">↷</button>
+          </div>
+          <span class="canvas-toolbar-separator"></span>
+          <div class="tool-group ship-selection-actions" aria-label="选区操作">
+            <button type="button" class="canvas-action" id="shipSelectionCopyBtn" title="复制当前选区或选中实体 (Ctrl+C)">复制选区</button>
+            <button type="button" class="canvas-action" id="shipSelectionPasteBtn" title="以鼠标所在格为左上角粘贴 (Ctrl+V)">粘贴</button>
+            <button type="button" class="canvas-action" id="shipSelectionAllBtn" title="全选当前前景/背景层 (Ctrl+A)">全选</button>
+            <button type="button" class="canvas-action" id="shipSelectionDeleteBtn" title="清除选区中的瓦片 (Delete)">删除选区</button>
           </div>
           <span class="canvas-toolbar-separator"></span>
           <button type="button" id="shipWireModeBtn" class="ship-wire-mode-btn" title="接线模式：按 ObjectEntity 的 inputWireNodes / outputWireNodes 编辑真实接线；点橙色输出 O，再点蓝色输入 I">接线模式</button>
