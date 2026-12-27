@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Starbound Dungeon Sketcher</title>
-  <link rel="stylesheet" href="style.css?v=mod275" />
+  <link rel="stylesheet" href="style.css?v=mod276" />
 <style>
 .ship-paint-color-field{margin:6px 0 8px}
 .ship-paint-color-field .paint-color-palette{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
@@ -367,6 +367,10 @@
       <div class="render-export-checker"><div class="render-export-badge">PNG<small>RGBA</small></div></div>
       <div class="render-export-controls">
         <label>像素倍率 <select id="renderExportScale"><option value="1">1×（原始像素）</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <div id="renderExportLightRow" class="render-export-lights">
+          <label class="check"><input id="renderExportLights" type="checkbox" /> 叠加光源效果</label>
+          <label>时段 <select id="renderExportLightTime"><option value="night">夜晚</option><option value="day">白天</option></select></label>
+        </div>
         <div id="renderExportDims" class="render-export-dims"></div>
         <div id="renderExportStatus" class="ship-mini"></div>
       </div>
@@ -827,49 +831,49 @@
 <input id="shipModPakInput" type="file" accept=".pak" multiple hidden />
 <input id="shipModDirInput" type="file" webkitdirectory multiple hidden />
 
-  <script src="material-defs.js?v=mod275"></script>
-  <script src="material-templates.js?v=mod275"></script>
-<script src="object-volumes.js?v=mod275"></script>
-<script src="object-lights.js?v=mod275"></script>
-<script src="object-light-profiles.js?v=mod275"></script>
-<script src="render-lighting.js?v=mod275"></script>
-<script src="render-export.js?v=mod275"></script>
-<script src="object-containers.js?v=mod275"></script>
-<script src="treasure-pools.js?v=mod275"></script>
-<script src="official-marker-examples.js?v=mod275"></script>
-<script src="object-wires.js?v=mod275"></script>
-<script src="builtin-resources.js?v=mod275"></script>
- <script src="builtin-material-sources.js?v=mod275"></script>
-<script src="object-render-layers.js?v=mod275"></script>
-<script src="ship-material-ids.js?v=mod275"></script>
-<script src="ship-material-colors.js?v=mod275"></script>
-<script src="shipworld.js?v=mod275"></script>
-<script src="shipworld-writer.js?v=mod275"></script>
-<script src="shipworld-edit.js?v=mod275"></script>
-<script src="ship-material-z.js?v=mod275"></script>
-<script src="ship-material-catalog.js?v=mod275"></script>
-<script src="app.js?v=mod275"></script>
-<script src="ship-object-art.js?v=mod275"></script>
-<script src="ship-object-directives.js?v=mod275"></script>
-<script src="ship-monster-art.js?v=mod275"></script>
-<script src="ship-itemdrop-art.js?v=mod275"></script>
-<script src="ship-custom-art.js?v=mod275"></script>
-<script src="ship-recipe-art.js?v=mod275"></script>
-<script src="ship-vanilla-assets.js?v=mod275"></script>
-<script src="ship-mod-hints.js?v=mod275"></script>
-<script src="ship-object-mod-owners.js?v=mod275"></script>
-<script src="ship-material-mod-owners.js?v=mod275"></script>
-<script src="ship-image-directives.js?v=mod275"></script>
-<script src="ship-mod-assets.js?v=mod275"></script>
-<script src="ship-vanilla-ship-images.js?v=mod275"></script>
-<script src="ship-auto-art.js?v=mod275"></script>
-<script src="ship-object-name-hints.js?v=mod275"></script>
-<script src="ship-object-art-live.js?v=mod275"></script>
-<script src="ship-material-live.js?v=mod275"></script>
- <script src="ship-object-templates.js?v=mod275"></script>
- <script src="ship-object-template-supplement.js?v=mod275"></script>
- <script src="object-placement-constraints.js?v=mod275"></script>
- <script src="shipviewer.js?v=mod275"></script>
+  <script src="material-defs.js?v=mod276"></script>
+  <script src="material-templates.js?v=mod276"></script>
+<script src="object-volumes.js?v=mod276"></script>
+<script src="object-lights.js?v=mod276"></script>
+<script src="object-light-profiles.js?v=mod276"></script>
+<script src="render-lighting.js?v=mod276"></script>
+<script src="render-export.js?v=mod276"></script>
+<script src="object-containers.js?v=mod276"></script>
+<script src="treasure-pools.js?v=mod276"></script>
+<script src="official-marker-examples.js?v=mod276"></script>
+<script src="object-wires.js?v=mod276"></script>
+<script src="builtin-resources.js?v=mod276"></script>
+ <script src="builtin-material-sources.js?v=mod276"></script>
+<script src="object-render-layers.js?v=mod276"></script>
+<script src="ship-material-ids.js?v=mod276"></script>
+<script src="ship-material-colors.js?v=mod276"></script>
+<script src="shipworld.js?v=mod276"></script>
+<script src="shipworld-writer.js?v=mod276"></script>
+<script src="shipworld-edit.js?v=mod276"></script>
+<script src="ship-material-z.js?v=mod276"></script>
+<script src="ship-material-catalog.js?v=mod276"></script>
+<script src="app.js?v=mod276"></script>
+<script src="ship-object-art.js?v=mod276"></script>
+<script src="ship-object-directives.js?v=mod276"></script>
+<script src="ship-monster-art.js?v=mod276"></script>
+<script src="ship-itemdrop-art.js?v=mod276"></script>
+<script src="ship-custom-art.js?v=mod276"></script>
+<script src="ship-recipe-art.js?v=mod276"></script>
+<script src="ship-vanilla-assets.js?v=mod276"></script>
+<script src="ship-mod-hints.js?v=mod276"></script>
+<script src="ship-object-mod-owners.js?v=mod276"></script>
+<script src="ship-material-mod-owners.js?v=mod276"></script>
+<script src="ship-image-directives.js?v=mod276"></script>
+<script src="ship-mod-assets.js?v=mod276"></script>
+<script src="ship-vanilla-ship-images.js?v=mod276"></script>
+<script src="ship-auto-art.js?v=mod276"></script>
+<script src="ship-object-name-hints.js?v=mod276"></script>
+<script src="ship-object-art-live.js?v=mod276"></script>
+<script src="ship-material-live.js?v=mod276"></script>
+ <script src="ship-object-templates.js?v=mod276"></script>
+ <script src="ship-object-template-supplement.js?v=mod276"></script>
+ <script src="object-placement-constraints.js?v=mod276"></script>
+ <script src="shipviewer.js?v=mod276"></script>
   <script>
     (() => {
       const menus = [...document.querySelectorAll('.menu')];

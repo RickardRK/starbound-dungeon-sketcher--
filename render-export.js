@@ -46,7 +46,8 @@
     const size = outputSize(session.rect, session.tileW, session.tileH, scale);
     const err = validateSize(size.w, size.h);
     const dims = $('renderExportDims'); if (dims) dims.textContent = `${session.rect.w} × ${session.rect.h} 格（x ${session.rect.x0}–${session.rect.x1}, y ${session.rect.y0}–${session.rect.y1}） → ${size.w} × ${size.h} px`;
-    const status = $('renderExportStatus'); if (status) status.textContent = err || `透明底 PNG · ${scale}× 像素倍率 · 只包含当前可见图层的画面，不包含网格、选框、碰撞/结构诊断叠层。`;
+    const lit = !!session.supportsLights && !!$('renderExportLights')?.checked;
+    const status = $('renderExportStatus'); if (status) status.textContent = err || `透明底 PNG · ${scale}× 像素倍率 · 只包含当前可见图层的画面，不包含网格、选框、碰撞/结构诊断叠层${lit ? ` · 已叠加光源（${$('renderExportLightTime')?.value === 'day' ? '白天' : '夜晚'}，仅作用于有画面的像素）` : ''}。`;
     const btn = $('renderExportConfirm'); if (btn) { btn.disabled = busy || !!err; btn.textContent = busy ? '渲染中…' : '导出 PNG'; }
   }
   function openDialog(opts) {
@@ -55,6 +56,10 @@
     const title = $('renderExportTitle'), intro = $('renderExportIntro'), sel = $('renderExportScale'), backdrop = $('renderExportBackdrop');
     if (title) title.textContent = opts.title || '导出渲染图';
     if (intro) intro.textContent = opts.intro || '';
+    const lightRow = $('renderExportLightRow'), lightCb = $('renderExportLights'), lightTime = $('renderExportLightTime');
+    if (lightRow) lightRow.hidden = !opts.supportsLights;
+    if (lightCb) lightCb.checked = !!opts.supportsLights && opts.defaultLights !== false;
+    if (lightTime) lightTime.value = opts.defaultLightTime === 'day' ? 'day' : 'night';
     if (sel) {
       const scales = Array.isArray(opts.scales) && opts.scales.length ? opts.scales : [1, 2, 4];
       sel.replaceChildren();
@@ -80,11 +85,12 @@
     try {
       // Yield once so the dialog paints the busy state before heavy synchronous canvas work.
       await new Promise((r) => setTimeout(r, 30));
-      const canvas = await s.render(scale, size);
+      const options = { lights: !!s.supportsLights && !!$('renderExportLights')?.checked, lightTime: $('renderExportLightTime')?.value === 'day' ? 'day' : 'night' };
+      const canvas = await s.render(scale, size, options);
       if (!(canvas instanceof HTMLCanvasElement) || !canvas.width || !canvas.height) throw new Error('渲染器没有返回有效画布。');
       if (status) status.textContent = '正在编码 PNG…';
       await new Promise((r) => setTimeout(r, 0));
-      const blob = await canvasToBlob(canvas), name = typeof s.fileName === 'function' ? s.fileName(scale, canvas) : (s.fileName || 'render.png');
+      const blob = await canvasToBlob(canvas), name = typeof s.fileName === 'function' ? s.fileName(scale, canvas, options) : (s.fileName || 'render.png');
       downloadBlob(blob, name);
       closeDialog();
       try { s.onExported?.({ scale, width: canvas.width, height: canvas.height, name, bytes: blob.size }); } catch (_) {}
@@ -98,6 +104,8 @@
   }
   document.addEventListener('DOMContentLoaded', () => {
     $('renderExportScale')?.addEventListener('change', updateDialog);
+    $('renderExportLights')?.addEventListener('change', updateDialog);
+    $('renderExportLightTime')?.addEventListener('change', updateDialog);
     $('renderExportConfirm')?.addEventListener('click', confirmDialog);
     $('renderExportCancel')?.addEventListener('click', cancelDialog);
     $('renderExportClose')?.addEventListener('click', cancelDialog);

@@ -26,8 +26,10 @@
     ctx.save();
     // Darken the rendered scene first. During export this function is not called, so PNG alpha is untouched.
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = night ? 'rgba(3, 7, 18, 0.52)' : 'rgba(255, 232, 188, 0.025)';
-    ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+    if (opts.darken !== false) {
+      ctx.fillStyle = night ? 'rgba(3, 7, 18, 0.52)' : 'rgba(255, 232, 188, 0.025)';
+      ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+    }
     ctx.globalCompositeOperation = 'screen';
     // Many ship fixtures contain hundreds/thousands of lights. Native lighting combines spread
     // lights with max-like saturation and only adds points additively, so naive per-light additive
@@ -83,5 +85,31 @@
     ctx.restore();
     return { lights: drawn, night };
   }
-  window.StarboundLightPreview = { profile, color, rgba, draw };
+  // Apply the same light preview to an already-rendered transparent artwork canvas.
+  // OSB's renderer multiplies lightning into world drawables only; keeping empty transparent
+  // pixels transparent here is the export analogue of that rule. We darken only existing alpha,
+  // draw glows on a separate transparent overlay, then mask back with the original artwork alpha.
+  function applyToCanvas(canvas, opts) {
+    if (!canvas || !opts || !Array.isArray(opts.lights) || !opts.lights.length) return { applied: false, lights: 0 };
+    const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+    // Save exact original alpha. Canvas blend operations can round partial alpha values by ±1;
+    // restore them explicitly after compositing so the transparent export keeps a bit-exact mask.
+    let original = ctx.getImageData(0, 0, w, h).data, originalAlpha = new Uint8Array(w * h);
+    for (let i = 0, p = 3; i < originalAlpha.length; i++, p += 4) originalAlpha[i] = original[p];
+    original = null; // release the RGBA snapshot before allocating the second full ImageData
+    ctx.save(); ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = opts.time === 'day' ? 'rgba(255,232,188,0.025)' : 'rgba(3,7,18,0.52)';
+    ctx.fillRect(0, 0, w, h); ctx.restore();
+    const overlay = document.createElement('canvas'); overlay.width = w; overlay.height = h; const octx = overlay.getContext('2d');
+    const result = draw(octx, { ...opts, bounds: opts.bounds || { x: 0, y: 0, w, h }, darken: false });
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(overlay, 0, 0); ctx.restore();
+    const finalImage = ctx.getImageData(0, 0, w, h), f = finalImage.data;
+    for (let i = 0, p = 0; p < f.length; i++, p += 4) {
+      const a = originalAlpha[i]; f[p + 3] = a;
+      if (a === 0) { f[p] = 0; f[p + 1] = 0; f[p + 2] = 0; }
+    }
+    ctx.putImageData(finalImage, 0, 0);
+    return { applied: result.lights > 0, lights: result.lights };
+  }
+  window.StarboundLightPreview = { profile, color, rgba, draw, applyToCanvas };
 })();

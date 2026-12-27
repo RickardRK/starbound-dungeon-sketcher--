@@ -436,8 +436,9 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
     }
     if (e.type === 'NpcEntity' || e.type === 'StagehandEntity' || e.type === 'VehicleEntity') {
       if (!view.showEntities) return null;
-      const size = s >= 2.5 ? 5 : (s >= 1 ? 4 : 3), wx = Number(e.x), wy = Number(e.y), sy = view.flipY ? H - wy : wy;
-      return { x: view.ox + wx * s - size / 2, y: view.oy + sy * s - size / 2, w: size, h: size };
+      const size = s >= 2.5 ? 5 : (s >= 1 ? 4 : 3), wx = Number(e.x), wy = Number(e.y);
+      const cx = view.ox + (wx + 0.5) * s, cy = view.oy + (view.flipY ? H - (wy + 0.5) : wy + 0.5) * s;
+      return { x: cx - size / 2, y: cy - size / 2, w: size, h: size };
     }
     return null;
   }
@@ -942,9 +943,11 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
   }
   // Ship projects raw ObjectEntity.tilePosition + orientation lightPosition into the current
   // view (including Y flip). Shared glow/beam drawing lives in render-lighting.js.
-  function collectShipLights() {
+  // Single source of truth for collecting/projecting ship lights. Preview and export only differ
+  // in the coordinate mapper; profile lookup, orientation pose and beam occlusion stay identical.
+  function collectShipLightRecords(project) {
     const L = window.StarboundLightPreview; if (!L || !ship || !view.showObjects) return [];
-    const lights = [], s = view.scale, H = ship.height;
+    const lights = [], H = ship.height;
     for (const e of ship.entities || []) {
       if (e.type !== 'ObjectEntity' || !e.name || !Number.isFinite(Number(e.x)) || !Number.isFinite(Number(e.y))) continue;
       const prof = L.profile(e.name); if (!prof) continue;
@@ -965,13 +968,23 @@ if (window.STARBOUND_SHIP_ITEMDROP_ART) for (const dd of Object.values(window.ST
           if (blocked) { beamLimit = d; break; }
         }
       }
-      lights.push({ x: view.ox + wx * s, y: view.oy + (view.flipY ? H - wy : wy) * s, color: prof.c, point: !!prof.point, pointBeam: prof.pointBeam || 0, beamAmbience: prof.beamAmbience || 0, beamAngle: pose[2] || 0, beamLimit });
+      lights.push({ x: project.x(wx), y: project.y(wy), color: prof.c, point: !!prof.point, pointBeam: prof.pointBeam || 0, beamAmbience: prof.beamAmbience || 0, beamAngle: pose[2] || 0, beamLimit });
     }
     return lights;
+  }
+  function collectShipLights() {
+    const s = view.scale, H = ship ? ship.height : 0;
+    return collectShipLightRecords({ x: (wx) => view.ox + wx * s, y: (wy) => view.oy + (view.flipY ? H - wy : wy) * s });
   }
   function drawShipLightPreview(cw, ch) {
     if (!shipShowLightPreview) return;
     window.StarboundLightPreview?.draw(ctx, { lights: collectShipLights(), tileW: view.scale, tileH: view.scale, time: shipLightPreviewTime, bounds: { x: 0, y: 0, w: cw, h: ch }, yAxisUp: view.flipY });
+  }
+  // Export projection: same original light fields and beam occlusion as preview, but mapped to the
+  // requested transparent-export rectangle at export pixel scale instead of the current viewport.
+  function collectShipLightsForExport(rect, mult) {
+    const s = 8 * mult, H = ship ? ship.height : 0;
+    return collectShipLightRecords({ x: (wx) => (wx - rect.x0) * s, y: (wy) => ((view.flipY ? H - wy : wy) - rect.y0) * s });
   }
   function enterShipWireMode() {
     if (!ship || shipWireMode) return;
@@ -2412,8 +2425,8 @@ function resetSceneFgCanvas(cw, ch, dpr) {
     const H = ship.height, s = 8 * mult, outW = oc.canvas.width, outH = oc.canvas.height;
     const marker = (e) => {
       if (!view.showEntities) return;
-      const size = Math.max(4, Math.floor(s * 0.62)), wx = Number(e.x), wy = Number(e.y), sy = view.flipY ? H - wy : wy;
-      const x = Math.round((wx - rect.x0) * s - size / 2), y = Math.round((sy - rect.y0) * s - size / 2);
+      const size = Math.max(4, Math.floor(s * 0.62)), wx = Number(e.x), wy = Number(e.y), sy = view.flipY ? H - (wy + 0.5) : wy + 0.5;
+      const x = Math.round((wx + 0.5 - rect.x0) * s - size / 2), y = Math.round((sy - rect.y0) * s - size / 2);
       if (x + size <= 0 || y + size <= 0 || x >= outW || y >= outH) return;
       oc.save(); oc.fillStyle = entityColor(e.type) || '#ffffff'; oc.fillRect(x, y, size, size);
       oc.lineWidth = Math.max(1, mult * 0.5); oc.strokeStyle = 'rgba(7,16,26,0.9)'; oc.strokeRect(x + .5, y + .5, size - 1, size - 1); oc.restore();
@@ -2469,7 +2482,7 @@ function resetSceneFgCanvas(cw, ch, dpr) {
       }
     }
   }
-  async function shipRenderExportCanvas(rect, scale) {
+  async function shipRenderExportCanvas(rect, scale, options = {}) {
     if (!ship) throw new Error('尚未载入飞船');
     // Object sprites are loaded on demand for normal preview; make sure pending art has settled
     // so an export requested immediately after opening the ship does not silently omit objects.
@@ -2488,14 +2501,19 @@ function resetSceneFgCanvas(cw, ch, dpr) {
     if (view.showFg) shipExportFallbackTiles(oc, rect, mult, true, tl);
     if (view.showFg && tl) { oc.save(); oc.imageSmoothingEnabled = false; oc.translate(-rect.x0 * tilePx, -rect.y0 * tilePx); try { window.ShipWorldTextures.drawTemplateLayer(tl.front, mult, { x0: rect.x0, y0: rect.y0, x1: rect.x1 + 1, y1: rect.y1 + 1 }, oc, tl.front); } finally { oc.restore(); } }
     shipExportEntitiesPass(oc, rect, mult, (layer) => layer >= shipForegroundTileLayer());
+    if (options.lights) {
+      const lights = collectShipLightsForExport(rect, mult);
+      window.StarboundLightPreview?.applyToCanvas(out, { lights, tileW: tilePx, tileH: tilePx, time: options.lightTime === 'day' ? 'day' : 'night', yAxisUp: view.flipY });
+    }
     return out;
   }
   function openShipRenderExportDialog(rect) {
     window.StarboundRenderExport.openDialog({
-      title: '导出飞船渲染图', intro: '透明底 RGBA PNG：按当前可见图层（背景、前景、物体、实体、原版背景；受各层显示开关与 Y 轴方向影响）重新渲染所选区域。网格、选框、碰撞覆盖和结构诊断叠层不会写入图片。',
+      title: '导出飞船渲染图', intro: '透明底 RGBA PNG：按当前可见图层（背景、前景、物体、实体、原版背景；受各层显示开关与 Y 轴方向影响）重新渲染所选区域。网格、选框、碰撞覆盖和结构诊断叠层不会写入图片；可勾选“叠加光源效果”，灯光只照亮已有画面像素，空白处仍保持透明。',
+      supportsLights: true, defaultLights: false, defaultLightTime: shipLightPreviewTime === 'day' ? 'day' : 'night',
       tileW: 8, tileH: 8, rect, defaultScale: 2, scales: [1, 2, 4],
-      render: (scale) => shipRenderExportCanvas(rect, scale),
-      fileName: (scale, canvas) => `${shipRenderExportBaseName()}-render-${canvas.width}x${canvas.height}@${scale}x.png`,
+      render: (scale, size, options) => shipRenderExportCanvas(rect, scale, options),
+      fileName: (scale, canvas, options) => `${shipRenderExportBaseName()}-render-${canvas.width}x${canvas.height}@${scale}x${options?.lights ? '-lit' : ''}.png`,
       onExported: (info) => { cancelShipRenderExportSelection(true); setShipStatus(`已导出飞船渲染图 ${info.name}（${info.width}×${info.height} px，透明底 PNG，${(info.bytes / 1024).toFixed(1)} KB）。`); },
       onCancel: () => cancelShipRenderExportSelection(true),
       onReselect: () => startShipRenderExport()

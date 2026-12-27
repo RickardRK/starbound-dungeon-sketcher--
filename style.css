@@ -529,6 +529,8 @@ body.render-export-mode #mapCanvas { cursor: crosshair; }
 .render-export-badge small { color: #8fb3c8; font: 600 10px "Segoe UI", sans-serif; letter-spacing: .12em; }
 .render-export-controls { display: grid; gap: 8px; margin-top: 10px; }
 .render-export-dims { color: #d9e8f3; font: 12px Consolas, "Courier New", monospace; }
+.render-export-lights { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.render-export-lights[hidden] { display: none !important; }
 .render-export-dialog .ship-mini { white-space: normal; line-height: 1.5; }
 
 

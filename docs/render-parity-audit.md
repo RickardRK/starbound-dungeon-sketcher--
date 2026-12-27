@@ -1,6 +1,6 @@
 # Ship / Dungeon render parity — current
 
-Updated 2026-12-27 · code baseline **mod275** · 本文是当前唯一规范（旧的过程流水账已移除）。
+Updated 2026-12-27 · code baseline **mod276 （本地未上传）** · 本文是当前唯一规范（旧的过程流水账已移除）。
 Source of truth: OSB source under `vendor/osb-source/source/` + live OSB tests.
 
 ## 1. Render pipeline (ship and dungeon share it)
@@ -540,3 +540,13 @@ Old docs were archived to `G:\osbtest_edge_maprange_\docs-backup-before-cleanup-
 ### mod275 fix: moving Monster/ItemDrop samples must keep their decoded sprite binding
 - Custom fixture art aliases are keyed by type|name@x,y; moving an entity changes x/y and would otherwise lose its real sprite and fall back to a marker. New `shipPreserveEntityArtOnMove(e,oldX,oldY,newX,newY)` copies the old decoded binding to the new coordinate alias before redraw. Called by non-object move (same/cross sector) and advanced raw JSON data apply when positions change. Clone aliases now normalize name to lowercase matching shipCustomArtEntry.
 - test-beta-features.mjs now 44/44: picks fixture Monster punchy, moves via inspector values + move button to fractional new position, verifies new coordinate has same img binding, undo restores old position. Still pending full vanilla catalogs/sprites/new-by-catalog, structured editors, dungeon creatures, Mods.
+
+
+### mod276 local (not uploaded): optional light pass in transparent render export
+- User clarified “渲染模式叠加光源” means exported rendered image, not the interactive preview. Shared render dialog now shows optional `叠加光源效果` checkbox + night/day selector for both dungeon and ship; off by default; lit PNG filename gets `-lit` suffix. Options are passed to mode render callbacks.
+- OSB reference model: lightning is applied to world drawables rather than creating opaque background pixels. `StarboundLightPreview.applyToCanvas(canvas,{lights,tileW,tileH,time,yAxisUp})` darkens only existing artwork alpha via source-atop, draws same radial/beam lighting math onto a transparent overlay with additive `lighter`, then restores the original per-pixel alpha mask exactly and zeroes RGB where alpha=0. Transparent areas stay transparent even in night mode. This is still an approximation (no full cellular propagation/radiosity); docs state so.
+- Dungeon export: `renderDungeonExportCanvas(rect,scale,options)` projects `collectDungeonLights(z)` relative to selected rect and pixel scale, then applies shared pass. Ship export: `collectShipLightsForExport(rect,mult)` uses the same `collectShipLightRecords(project)` as preview (shared profile/pose/beam collision code, only coordinate mapper differs), projected onto current flipY export rect; applies only when `view.showObjects` lights source are visible.
+- Alpha restoration: first canvas blend version had ±1 alpha rounding on partially transparent ship templates; final implementation snapshots alpha into `Uint8Array(w*h)`, releases RGBA snapshot, restores every pixel alpha bit-exactly and zeroes transparent RGB. Still bounded by existing export size guard (48M px); very large lit exports can use more memory.
+- Visual QA: generated 1280×1280 ship lit export and 704×384 dungeon lit export; inspected: ship night darkens metal/tiles while blue neon and lamps remain bright; dungeon floor darkens with yellow spotlight cone and colored highlights; transparent margins remained transparent. Samples were temporary QA only, not committed.
+- Tests: beta suite now 46/46, 0 runtime exceptions; added ship and dungeon lit-vs-plain alpha mask equality, RGB change count, transparent alpha check. Local marker alignment fix from prior round included; no Git commit/push/release performed per user request.
+- Tech debt: merged duplicated ship preview/export light projection into `collectShipLightRecords(project)`; added `docs/tech-debt-audit.md` with file-size hotspots (`app.js` ~3940 lines, `shipviewer.js` ~3070 lines) and low-risk extraction priorities. Object placement audit notes no new vanilla gap found beyond already-recorded per-orientation/live and nonstandard TileEntity limitations.

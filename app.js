@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.9'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.10'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -3560,7 +3560,7 @@ async function saveModCache(files) {
     document.body.classList.remove('render-export-mode'); render();
     if (!silent) setStatus('已取消导出渲染图。');
   }
-  async function renderDungeonExportCanvas(rect, scale) {
+  async function renderDungeonExportCanvas(rect, scale, options = {}) {
     const mult = Math.max(1, Number(scale) || 1), tileW = state.map.tilewidth, tileH = state.map.tileheight;
     const w = Math.round(rect.w * tileW * mult), h = Math.round(rect.h * tileH * mult), err = window.StarboundRenderExport?.validateSize(w, h); if (err) throw new Error(err);
     const out = document.createElement('canvas'); out.width = w; out.height = h;
@@ -3573,15 +3573,21 @@ async function saveModCache(files) {
       drawMapContentInGameOrder(mult, { x0: rect.x0, y0: rect.y0, x1: rect.x1 + 1, y1: rect.y1 + 1 });
       ec.restore();
     } finally { ctx = oldCtx; state.renderExporting = oldExporting; }
+    if (options.lights) {
+      const z = mult, tilePx = tileW * z, tilePy = tileH * z, all = collectDungeonLights(z);
+      const lights = all.map((l) => ({ ...l, x: l.x - rect.x0 * tilePx, y: l.y - rect.y0 * tilePy }));
+      window.StarboundLightPreview?.applyToCanvas(out, { lights, tileW: tilePx, tileH: tilePy, time: options.lightTime === 'day' ? 'day' : 'night', yAxisUp: true });
+    }
     return out;
   }
   function dungeonRenderExportBaseName() { return cleanName(els.mapName.value, 'dungeon').replace(/\.json$/i, '') || 'dungeon'; }
   function openDungeonRenderExportDialog(rect) {
     window.StarboundRenderExport.openDialog({
-      title: '导出地牢渲染图', intro: '透明底 RGBA PNG：按当前可见地图图层重新渲染所选区域（隐藏层不导出，图层透明度保留；不应用编辑时的非活动层变暗）。网格、坐标、选框、光源预览和接线叠层不会写入图片。',
+      title: '导出地牢渲染图', intro: '透明底 RGBA PNG：按当前可见地图图层重新渲染所选区域（隐藏层不导出，图层透明度保留；不应用编辑时的非活动层变暗）。网格、坐标、选框和接线叠层不会写入图片；可勾选“叠加光源效果”把夜间/白天灯光合成到有画面的像素上，透明区域保持透明。',
+      supportsLights: true, defaultLights: false, defaultLightTime: state.lightPreviewTime === 'day' ? 'day' : 'night',
       tileW: state.map.tilewidth, tileH: state.map.tileheight, rect, defaultScale: 2, scales: [1, 2, 4],
-      render: (scale) => renderDungeonExportCanvas(rect, scale),
-      fileName: (scale, canvas) => `${dungeonRenderExportBaseName()}-render-${canvas.width}x${canvas.height}@${scale}x.png`,
+      render: (scale, size, options) => renderDungeonExportCanvas(rect, scale, options),
+      fileName: (scale, canvas, options) => `${dungeonRenderExportBaseName()}-render-${canvas.width}x${canvas.height}@${scale}x${options?.lights ? '-lit' : ''}.png`,
       onExported: (info) => { cancelDungeonRenderExportSelection(true); setStatus(`已导出地牢渲染图 ${info.name}（${info.width}×${info.height} px，透明底 PNG，${(info.bytes / 1024).toFixed(1)} KB）。`); },
       onCancel: () => cancelDungeonRenderExportSelection(true),
       onReselect: () => startDungeonRenderExport()
