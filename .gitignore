@@ -13,3 +13,39 @@ server.pid
 
 # developer-only offline OpenStarbound source checkout / reference binaries
 /vendor/
+
+# local QA / editor / extraction scratch (never publish)
+*.log
+*.tmp
+*.bak
+*.orig
+*.autosave
+Thumbs.db
+.DS_Store
+/qa/
+/tmp/
+/scratch/
+/debug-output/
+
+# developer-only oracle fixtures, audits and extraction scratch
+/docs/live-oracle/
+/docs/README.md
+/docs/gid-maprange-audit-final.json
+/docs/render-parity-audit.md
+/docs/tech-debt-audit.md
+/reference/object-atlas-audit.md
+/*.shipworld
+/imposter-monsters.json
+/modship-candidates.json
+/modship-missing-object-names.json
+/modship-missing-object-owners.json
+/modship-objectname-hints.json
+/object-directive-entities.json
+/object-directive-meta.json
+/trns-affected-pngs.json
+/ship-art-fixture.json
+/ship-custom-art-candidates.json
+/object_directives_eval.py
+/ship_art_oracle.cpp
+/ship_art_oracle.py
+/ship_custom_art_scan.mjs
