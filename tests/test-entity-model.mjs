@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const M = require('../ship-entity-model.js');
+const M = require('../src/ship-entity-model.js');
 let passed = 0, failed = 0;
 function check(name, ok, detail = '') { if (ok) { passed++; console.log('PASS ' + name); } else { failed++; console.log('FAIL ' + name + ' :: ' + detail); } }
 function throws(fn) { try { fn(); return false; } catch { return true; } }

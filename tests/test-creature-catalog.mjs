@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
-const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../vanilla-creature-catalog.js', import.meta.url), 'utf8'), ctx);
+const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../src/vanilla-creature-catalog.js', import.meta.url), 'utf8'), ctx);
 const C = ctx.window.STARBOUND_VANILLA_CREATURE_CATALOG; let passed = 0, failed = 0;
 function check(name, ok, detail = '') { if (ok) { passed++; console.log('PASS ' + name); } else { failed++; console.log('FAIL ' + name + ' :: ' + detail); } }
 check('catalog schema and counts', C?.schema === 'starbound-vanilla-creature-metadata/v1' && C.counts.monsters === 464 && C.counts.npcs === 309 && C.counts.vehicles === 18 && C.counts.stagehands === 32, JSON.stringify(C?.counts));

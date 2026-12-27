@@ -1,5 +1,5 @@
 import fs from 'node:fs'; import vm from 'node:vm';
-const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'vanilla-monster-static-sprites.js', 'creature-catalog-query.js']) vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
+const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'vanilla-monster-static-sprites.js', 'creature-catalog-query.js']) vm.runInContext(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), ctx);
 const Q = ctx.window.CreatureCatalogQuery; let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
 const st = Q.stats();
 check('catalog query totals across four kinds', st.monsters.total === 464 && st.npcs.total === 309 && st.vehicles.total === 18 && st.stagehands.total === 32, JSON.stringify(st));

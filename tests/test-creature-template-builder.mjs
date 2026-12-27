@@ -1,5 +1,5 @@
 import fs from 'node:fs'; import vm from 'node:vm';
-const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'creature-template-builder.js']) vm.runInContext(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), ctx);
+const ctx = { window: {} }; vm.createContext(ctx); for (const f of ['vanilla-creature-catalog.js', 'creature-template-builder.js']) vm.runInContext(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), ctx);
 const C = ctx.window.STARBOUND_VANILLA_CREATURE_CATALOG, B = ctx.window.CreatureTemplateBuilder; let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
 const v = JSON.parse(B.buildMonsterVariant(C, 'punchy', 123456, {}));
 check('builds minimal OSB MonsterVariant payload from real catalog type', v.type === 'punchy' && v.seed === 123456 && JSON.stringify(v.uniqueParameters) === '{}' && Object.keys(v).length === 3);

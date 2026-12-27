@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import vm from 'node:vm';
-const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../vanilla-monster-static-sprites.js', import.meta.url), 'utf8'), ctx);
-vm.runInContext(fs.readFileSync(new URL('../creature-animation.js', import.meta.url), 'utf8'), ctx);
+const ctx = { window: {} }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(new URL('../src/vanilla-monster-static-sprites.js', import.meta.url), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(new URL('../src/creature-animation.js', import.meta.url), 'utf8'), ctx);
 const S = ctx.window.STARBOUND_VANILLA_MONSTER_STATIC_SPRITES; let passed = 0, failed = 0;
 function check(name, ok, detail = '') { if (ok) { passed++; console.log('PASS ' + name); } else { failed++; console.log('FAIL ' + name + ' :: ' + detail); } }
 check('manifest schema and extracted count', S?.schema === 'starbound-vanilla-monster-static-sprites/v1' && S.totalMonsters === 464 && S.extracted === 352, JSON.stringify({ total: S?.totalMonsters, extracted: S?.extracted }));

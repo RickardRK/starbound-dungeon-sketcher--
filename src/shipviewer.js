@@ -49,13 +49,13 @@
   }
   async function ensureShipRuntimeData() {
     const jobs = [];
-    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('ship-vanilla-ship-images.js?v=mod276'));
-    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('ship-vanilla-assets.js?v=mod276'));
-    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('ship-object-art.js?v=mod276'));
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('ship-object-templates.js?v=mod276'));
+    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod276'));
+    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod276'));
+    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod276'));
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod276'));
     await Promise.all(jobs);
     // Supplement merges into the base template table, so it must run after that table exists.
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('ship-object-template-supplement.js?v=mod276');
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod276');
   }
   let sceneCanvas = null, sceneCtx = null, sceneKey = '', textureQueryKey = '', textureEpoch = 0, settleTimer = 0, lastDrawStats = null;
   let sceneFgCanvas = null, sceneFgCtx = null, sceneLayered = false;

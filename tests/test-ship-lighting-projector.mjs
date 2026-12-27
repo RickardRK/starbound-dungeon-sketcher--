@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module'; const require = createRequire(import.meta.url), P = require('../ship-lighting-projector.js'); let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
+import { createRequire } from 'node:module'; const require = createRequire(import.meta.url), P = require('../src/ship-lighting-projector.js'); let p = 0, f = 0; const check = (n, ok, d = '') => { if (ok) { p++; console.log('PASS ' + n); } else { f++; console.log('FAIL ' + n + ' :: ' + d); } };
 const width = 12, height = 8, collision = new Uint8Array(width * height).fill(1); collision[1 * width + 2] = 0;
 const prof = { c: [255, 200, 100], point: true, pointBeam: 0.5, beamAmbience: 0.2, ois: [[0, 0, 0], [1, 2, 90]] };
 const ship = { width, height, collision, entities: [

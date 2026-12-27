@@ -1,4 +1,4 @@
-import { createRequire } from 'node:module'; const require = createRequire(import.meta.url), M = require('../creature-structured-fields.js');
+import { createRequire } from 'node:module'; const require = createRequire(import.meta.url), M = require('../src/creature-structured-fields.js');
 let passed = 0, failed = 0; const check = (n, ok, d = '') => { if (ok) { passed++; console.log('PASS ' + n); } else { failed++; console.log('FAIL ' + n + ' :: ' + d); } }, throws = (fn) => { try { fn(); return false; } catch { return true; } };
 check('definitions exist for NPC, Stagehand, Vehicle and ItemDrop only', M.definitions('NpcEntity').length === 5 && M.definitions('StagehandEntity').length === 4 && M.definitions('VehicleEntity').length === 2 && M.definitions('ItemDropEntity').length === 2 && M.definitions('MonsterEntity').length === 0);
 const npc = { aggressive: false, damageOnTouch: true, isInteractive: true, disableWornArmor: false, movementController: { facingDirection: 'right', position: [1, 2] }, other: 7 };

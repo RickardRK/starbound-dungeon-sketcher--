@@ -487,7 +487,7 @@ function markBaseEditCell(x, y) {
     if (!shadowAtlasImage) {
       shadowAtlasImage = new Image();
       shadowAtlasImage.onload = () => { invalidateBaseCache(); scheduleRender(); };
-      shadowAtlasImage.src = new URL('shadows.png', location.href).href;
+      shadowAtlasImage.src = new URL('src/shadows.png', location.href).href;
     }
     return shadowAtlasImage.complete && shadowAtlasImage.naturalWidth ? shadowAtlasImage : null;
   }
