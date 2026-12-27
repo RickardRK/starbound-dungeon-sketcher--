@@ -611,7 +611,7 @@
         
         <section class="panel ship-left-section">
           <h2>工具选项</h2>
-          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层单击或拖框多选（Shift 加选、Ctrl 减选）。工具条上有复制选区／粘贴／全选／删除选区按钮，也可用 Ctrl+C / Ctrl+V / Ctrl+A / Delete。空格+左键或中键拖动平移。</p>
+          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层单击或拖框多选（Shift 加选、Ctrl 减选）。<b>Shift+单击图层面板的前景或背景可同时多选两层</b>，框选、拖动移动、复制、粘贴、删除会一起处理所有已选瓦片层；普通单击只选一层。工具条上有复制选区／粘贴／全选／删除选区按钮，也可用 Ctrl+C / Ctrl+V / Ctrl+A / Delete。空格+左键或中键拖动平移。</p>
           <input id="shipEditMode" type="checkbox" hidden />
           <input id="shipEntityPickMode" type="checkbox" hidden />
         <div id="shipPaintColorField" class="symmetry-field ship-paint-color-field">
@@ -656,10 +656,10 @@
           </div>
           <span class="canvas-toolbar-separator"></span>
           <div class="tool-group ship-selection-actions" aria-label="选区操作">
-            <button type="button" class="canvas-action" id="shipSelectionCopyBtn" title="复制当前选区或选中实体 (Ctrl+C)">复制选区</button>
+            <button type="button" class="canvas-action" id="shipSelectionCopyBtn" title="复制当前选区（可同时包含前景+背景）或选中实体 (Ctrl+C)">复制选区</button>
             <button type="button" class="canvas-action" id="shipSelectionPasteBtn" title="以鼠标所在格为左上角粘贴 (Ctrl+V)">粘贴</button>
-            <button type="button" class="canvas-action" id="shipSelectionAllBtn" title="全选当前前景/背景层 (Ctrl+A)">全选</button>
-            <button type="button" class="canvas-action" id="shipSelectionDeleteBtn" title="清除选区中的瓦片 (Delete)">删除选区</button>
+            <button type="button" class="canvas-action" id="shipSelectionAllBtn" title="全选当前选中的前景和/或背景层 (Ctrl+A)">全选</button>
+            <button type="button" class="canvas-action" id="shipSelectionDeleteBtn" title="清除选区中所有已选瓦片层的瓦片 (Delete)">删除选区</button>
           </div>
           <span class="canvas-toolbar-separator"></span>
           <button type="button" id="shipWireModeBtn" class="ship-wire-mode-btn" title="接线模式：按 ObjectEntity 的 inputWireNodes / outputWireNodes 编辑真实接线；点橙色输出 O，再点蓝色输入 I">接线模式</button>
@@ -708,8 +708,8 @@
 <h3>图层</h3>
 <div class="layer-buttons ship-layers">
 <div class="layer-row ship-layer-row has-aux" id="shipStructureBgRow"><button type="button" class="layer-select ship-layer-select" data-layer="structureBg">原版背景 <span class="ship-layer-key">overlays</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowStructureBg" type="checkbox" checked /> 显示</label><button type="button" class="layer-aux" id="shipStructureBgBlankBtn" title="空置：导出时删除 centralStructure.backgroundOverlays；恢复：写回加载时原版 overlays">空置</button></div>
-<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="bg">背景 <span class="ship-layer-key">back</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowBg" type="checkbox" checked /> 显示</label></div>
-<div class="layer-row"><button type="button" class="layer-select ship-layer-select active" data-layer="fg">前景 <span class="ship-layer-key">front</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowFg" type="checkbox" checked /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="bg" title="单击只选背景；Shift+单击可多选/取消前景+背景">背景 <span class="ship-layer-key">back</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowBg" type="checkbox" checked /> 显示</label></div>
+<div class="layer-row"><button type="button" class="layer-select ship-layer-select active selected" data-layer="fg" title="单击只选前景；Shift+单击可多选/取消前景+背景">前景 <span class="ship-layer-key">front</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowFg" type="checkbox" checked /> 显示</label></div>
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="structure">结构层 <span class="ship-layer-key">65533</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowStructure" type="checkbox" /> 显示</label></div>
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="objects">物体 <span class="ship-layer-key">objects</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowObjects" type="checkbox" checked /> 显示</label></div>
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="entities">实体 <span class="ship-layer-key">entities</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowEntities" type="checkbox" checked /> 显示</label></div>

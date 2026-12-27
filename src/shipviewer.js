@@ -14,7 +14,7 @@
   let shipPlayerState = null;
   let selectedCell = null, pendingEdits = new Map(), shipSourceBytes = null, currentShipFile = null, editBusy = false, materialNameToId = null, spaceDown = false;
   let pickedEntity = null, pickCandidates = [];
-  let shipActiveTool = 'paint', shipBrushSize = 1, shipFillMode = 'connected', shipFillErase = false, shipSymmetryX = false, shipSymmetryY = false, shipShowSymmetryAxes = true, shipSelectionMode = 'create';
+  let shipActiveTool = 'paint', shipBrushSize = 1, shipFillMode = 'connected', shipFillErase = false, shipSymmetryX = false, shipSymmetryY = false, shipShowSymmetryAxes = true, shipSelectionMode = 'create', shipLayerSelection = ['fg'];
   let shipShowGrid = false;
   let shipShowLightPreview = false, shipLightPreviewTime = 'night';
   let shipWireMode = false, shipWirePending = null, shipWireHover = null, shipWireSelected = null, shipWireBusy = false, shipWireHistoryBase = 0;
@@ -1414,7 +1414,7 @@ function drawEntityMarkers() {
     if (shipWireMode) exitShipWireMode(true);
     shipRenderExportMode = false; shipRenderExportStart = null; shipRenderExportRect = null; shipRenderExportPointer = null;
     shipTileSelection = null; shipMarquee = null; shipSelectionMove = null; shipShape = null; shipStroke = null; shipClipboard = null; shipObjectClipboard = null; shipClipboardKind = null; shipPalettePlacement = false; shipPaletteSelectedObject = ''; shipGesturePointer = null; shipSelectPending = null; shipSelectedEntities = []; shipObjectPending = null; shipObjectMarquee = null; shipLastPaintPoint = null; shipShiftHeld = false; shipShiftSnap = false;
-    shipEditUndo = []; shipEditRedo = []; shipEditOriginal = new Map(); shipActiveTool = 'paint';
+    shipEditUndo = []; shipEditRedo = []; shipEditOriginal = new Map(); shipActiveTool = 'paint'; shipLayerSelection = ['fg'];
     try { updateShipUndoButtons(); syncShipToolButtons(); updateShipEntityClipboardStatus(); } catch (_) {}
   }
   function snapshotShipPending() { const m = new Map(); for (const [k, v] of pendingEdits) m.set(k, { ...v }); return m; }
@@ -1453,6 +1453,17 @@ function drawEntityMarkers() {
     updateShipUndoButtons();
   }
   function shipTileLayerName() { return view.activeLayer === 'bg' ? 'bg' : (view.activeLayer === 'fg' ? 'fg' : null); }
+  function shipSelectedTileLayerNames() {
+    if (!Array.isArray(shipLayerSelection)) shipLayerSelection = [];
+    shipLayerSelection = [...new Set(shipLayerSelection.filter((n) => n === 'fg' || n === 'bg'))];
+    return shipLayerSelection.slice();
+  }
+  function shipSyncLayerButtons() {
+    for (const b of document.querySelectorAll('.ship-layer-select')) {
+      b.classList.toggle('active', b.dataset.layer === view.activeLayer);
+      b.classList.toggle('selected', shipLayerSelection.includes(b.dataset.layer));
+    }
+  }
   function shipSymmetryPoints(c) {
     const pts = [{ x: c.x, y: c.y }], W = ship.width, H = ship.height;
     if (shipSymmetryX) pts.push({ x: W - 1 - c.x, y: c.y });
@@ -1498,7 +1509,7 @@ function drawEntityMarkers() {
   }
   function shipFillWithBrush(start, values, erase) {
     const layer = shipTileLayerName(); if (!layer) return 0;
-    const W = ship.width, H = ship.height, total = W * H, mask = shipTileSelection && shipTileSelection.layer === layer ? shipTileSelection.mask : null;
+    const W = ship.width, H = ship.height, total = W * H, mask = shipTileSelection && shipTileSelection.layers.includes(layer) ? shipTileSelection.mask : null;
     const mat = layer === 'fg' ? ship.fg : ship.bg, hue = layer === 'fg' ? ship.fgHue : ship.bgHue, varArr = layer === 'fg' ? ship.fgColorVariant : ship.bgColorVariant;
     const si = start.y * W + start.x, om = mat[si], oh = hue[si], ov = varArr[si], targets = [];
     const mode = shipFillMode || 'connected';
@@ -1516,11 +1527,14 @@ function drawEntityMarkers() {
     return shipApplyBrushCells(cells, values, erase);
   }
   function shipSelectionModeForEvent(evt) { return evt.shiftKey ? 'add' : ((evt.ctrlKey || evt.metaKey) ? 'subtract' : (shipSelectionMode || 'create')); }
-  function shipSetTileSelectionMask(mask, layer) {
+  function shipSameLayerList(a, b) { return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]); }
+  function shipSetTileSelectionMask(mask, layers) {
+    layers = (Array.isArray(layers) ? layers : [layers]).filter((n) => n === 'fg' || n === 'bg');
     const W = ship.width, H = ship.height; let minX = W, minY = H, maxX = -1, maxY = -1, count = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x]) { count++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    if (!count) { shipTileSelection = null; return null; }
-    shipTileSelection = { layer, mask, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, count };
+    if (!count || !layers.length) { shipTileSelection = null; return null; }
+    const primary = layers.includes(shipTileLayerName()) ? shipTileLayerName() : layers[0];
+    shipTileSelection = { layer: primary, layers, mask, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, count };
     return shipTileSelection;
   }
   function shipRectMask(x1, y1, x2, y2) {
@@ -1537,68 +1551,82 @@ function drawEntityMarkers() {
   function shipUpdateMarquee(c) {
     const m = shipMarquee; if (!m) return;
     m.x2 = c.x; m.y2 = c.y;
-    shipSetTileSelectionMask(shipCombineMasks(m.base, shipRectMask(m.x1, m.y1, c.x, c.y), m.mode), m.layer);
+    shipSetTileSelectionMask(shipCombineMasks(m.base, shipRectMask(m.x1, m.y1, c.x, c.y), m.mode), m.layers);
     scheduleDraw();
   }
   function shipBeginMarquee(c, evt) {
-    const layer = shipTileLayerName(); if (!layer) { setShipStatus('先在右侧图层面板选择 前景 或 背景 层。'); return false; }
+    const layers = shipSelectedTileLayerNames(); if (!layers.length) { setShipStatus('先在右侧图层面板选择 前景 和/或 背景 层（Shift+单击可同时选中两者）。'); return false; }
     const mode = shipSelectionModeForEvent(evt), W = ship.width, H = ship.height;
-    const base = (mode !== 'create' && shipTileSelection && shipTileSelection.layer === layer) ? shipTileSelection.mask.slice() : new Uint8Array(W * H);
+    const base = (mode !== 'create' && shipTileSelection && shipSameLayerList(shipTileSelection.layers, layers)) ? shipTileSelection.mask.slice() : new Uint8Array(W * H);
     if (pickedEntity || pickCandidates.length || shipSelectedEntities.length) { pickedEntity = null; pickCandidates = []; shipSelectedEntities = []; updateShipPickInfo(); refreshShipOrderPicker(); }
-    shipMarquee = { layer, x1: c.x, y1: c.y, x2: c.x, y2: c.y, mode, base };
+    shipMarquee = { layers, x1: c.x, y1: c.y, x2: c.x, y2: c.y, mode, base };
     shipUpdateMarquee(c); return true;
   }
   function shipFinishMarquee() {
     const m = shipMarquee; shipMarquee = null; if (!m) return;
     const b = shipTileSelection; const label = { create: '新建', add: '加选', subtract: '减选', intersect: '交集' }[m.mode] || '新建';
-    if (b) setShipStatus(`已${label}选区：${b.layer} ${b.w}×${b.h} 格（${b.count} 格）· Delete 清除，Ctrl+C 复制，Ctrl+V 粘贴`);
+    if (b) setShipStatus(`已${label}选区：${b.layers.join(' + ')} ${b.w}×${b.h} 格（${b.count} 格）· 拖动移动 / Ctrl+C 复制 / Ctrl+V 粘贴 / Delete 清除`);
     else setShipStatus(`选区为空（${label}）。`);
   }
   function shipDeleteTileSelection() {
     const sel = shipTileSelection; if (!sel) return false;
-    if (sel.layer !== shipTileLayerName()) { setShipStatus('选区属于另一个图层；请先切回该图层。'); return false; }
+    const targets = sel.layers.filter((l) => shipSelectedTileLayerNames().includes(l));
+    if (!targets.length) { setShipStatus('当前选区属于未选中的图层；请先在图层面板选中对应层。'); return false; }
     pushShipEditHistory();
-    const W = ship.width, cells = [];
-    for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) if (sel.mask[y * W + x]) cells.push({ x, y });
-    shipApplyBrushCells(cells, null, true); refreshAfterShipEdits();
-    setShipStatus(`已清除选区 ${cells.length} 格（${sel.layer}）。`);
+    const W = ship.width; let n = 0;
+    for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) if (sel.mask[y * W + x]) {
+      for (const layer of targets) {
+        const s = editableCellState(x, y);
+        if (layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = 0; } else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
+        rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(x, y), s); n++;
+      }
+    }
+    refreshAfterShipEdits();
+    setShipStatus(`已清除选区 ${sel.count} 格 × ${targets.length} 层（${targets.join(' + ')}，共 ${n} 个层格）。`);
     return true;
   }
   function shipCopyTileSelection() {
     const sel = shipTileSelection; if (!sel) return false;
-    const entries = [], W = ship.width;
-    for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) {
-      const sx = sel.x + x, sy = sel.y + y, i = sy * W + sx; if (!sel.mask[i]) continue;
-      // Dungeon copies only the selected tile layer's values, never the other layer's cells.
-      if (sel.layer === 'fg') entries.push({ dx: x, dy: y, material: ship.fg[i], hue: ship.fgHue[i], variant: ship.fgColorVariant[i], collision: ship.collision[i], liquid: ship.liquid[i], dungeonId: ship.dungeonId[i] });
-      else entries.push({ dx: x, dy: y, material: ship.bg[i], hue: ship.bgHue[i], variant: ship.bgColorVariant[i] });
+    const W = ship.width, pieces = [];
+    for (const layer of sel.layers) {
+      const entries = [];
+      for (let y = 0; y < sel.h; y++) for (let x = 0; x < sel.w; x++) {
+        const sx = sel.x + x, sy = sel.y + y, i = sy * W + sx; if (!sel.mask[i]) continue;
+        // Each tile layer copies only its own values; metadata is carried only by the foreground piece.
+        if (layer === 'fg') entries.push({ dx: x, dy: y, material: ship.fg[i], hue: ship.fgHue[i], variant: ship.fgColorVariant[i], collision: ship.collision[i], liquid: ship.liquid[i], dungeonId: ship.dungeonId[i] });
+        else entries.push({ dx: x, dy: y, material: ship.bg[i], hue: ship.bgHue[i], variant: ship.bgColorVariant[i] });
+      }
+      pieces.push({ layer, entries });
     }
-    shipClipboard = { w: sel.w, h: sel.h, layer: sel.layer, entries };
+    shipClipboard = { w: sel.w, h: sel.h, layers: pieces };
     shipClipboardKind = 'tile'; updateShipEntityClipboardStatus();
-    setShipStatus(`已复制选区 ${sel.w}×${sel.h}（${entries.length} 格，${sel.layer}）→ 鼠标移到目标格按 Ctrl+V 粘贴`);
+    setShipStatus(`已复制选区 ${sel.w}×${sel.h}（${sel.count} 格，${sel.layers.join(' + ')} 层）→ 鼠标移到目标格按 Ctrl+V 粘贴`);
     return true;
   }
   function shipPasteTileClipboard() {
-    const cb = shipClipboard; if (!cb) return false;
-    const base = hover || selectedCell, target = shipTileLayerName(); if (!base || !target) { setShipStatus('先选一个目标格，再 Ctrl+V 粘贴。'); return false; }
+    const cb = shipClipboard; if (!cb || !Array.isArray(cb.layers)) return false;
+    const base = hover || selectedCell, targets = shipSelectedTileLayerNames(); if (!base || !targets.length) { setShipStatus('先选一个目标格和至少一个瓦片层，再 Ctrl+V 粘贴。'); return false; }
     pushShipEditHistory();
     const W = ship.width, H = ship.height, mask = new Uint8Array(W * H); let n = 0;
-    for (const it of cb.entries) {
-      const x = base.x + it.dx, y = base.y + it.dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const s = editableCellState(x, y), k = shipCellKey(x, y);
-      // Preserve the destination's other layer and metadata. FG copies also carry collision/liquid/dungeon.
-      if (target === 'fg') { s.fg = it.material; s.fgHue = it.hue; s.fgColorVariant = it.variant; if (cb.layer === 'fg') { s.collision = it.collision; s.liquid = it.liquid; s.dungeonId = it.dungeonId; } }
-      else { s.bg = it.material; s.bgHue = it.hue; s.bgColorVariant = it.variant; }
-      rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(k, s); mask[y * W + x] = 1; n++;
+    for (const layer of targets) {
+      const piece = cb.layers.find((p) => p.layer === layer) || (cb.layers.length === 1 ? cb.layers[0] : null); if (!piece) continue;
+      for (const it of piece.entries) {
+        const x = base.x + it.dx, y = base.y + it.dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const s = editableCellState(x, y), k = shipCellKey(x, y);
+        // Preserve the destination's other layer. FG metadata copies only from an FG piece.
+        if (layer === 'fg') { s.fg = it.material; s.fgHue = it.hue; s.fgColorVariant = it.variant; if (piece.layer === 'fg') { s.collision = it.collision; s.liquid = it.liquid; s.dungeonId = it.dungeonId; } }
+        else { s.bg = it.material; s.bgHue = it.hue; s.bgColorVariant = it.variant; }
+        rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(k, s); mask[y * W + x] = 1; n++;
+      }
     }
-    shipTileSelection = null; shipSetTileSelectionMask(mask, target); refreshAfterShipEdits();
-    setShipStatus(`已粘贴选区 ${n} 格（${cb.layer} → ${target}），左上角位于 ${base.x},${base.y}；目标层另一层未被覆盖。`);
+    shipTileSelection = null; shipSetTileSelectionMask(mask, targets); refreshAfterShipEdits();
+    setShipStatus(`已粘贴选区 ${cb.w}×${cb.h} → ${targets.join(' + ')} 层（${n} 个层格），左上角位于 ${base.x},${base.y}；未选中的层保持不变。`);
     return true;
   }
   function shipSelectAllTiles() {
-    const layer = shipTileLayerName(); if (!layer) { setShipStatus('先在右侧图层面板选择 前景 或 背景 层。'); return; }
-    const mask = new Uint8Array(ship.width * ship.height).fill(1); shipSetTileSelectionMask(mask, layer);
-    setShipStatus(`已选择全部 ${ship.width}×${ship.height} 格（${layer}）`); scheduleDraw();
+    const layers = shipSelectedTileLayerNames(); if (!layers.length) { setShipStatus('先在右侧图层面板选择 前景 和/或 背景 层。'); return; }
+    const mask = new Uint8Array(ship.width * ship.height).fill(1); shipSetTileSelectionMask(mask, layers);
+    setShipStatus(`已选择全部 ${ship.width}×${ship.height} 格（${layers.join(' + ')} 层）`); scheduleDraw();
   }
   function shipBrushValuesOrWarn() {
     if (!ship || !shipTileLayerName()) { setShipStatus('先在右侧图层面板选择 前景 或 背景 层；画笔只写当前 active 层。'); return null; }
@@ -1697,7 +1725,7 @@ function drawEntityMarkers() {
     if (shipActiveTool === 'select') {
       if (!shipTileLayerName()) return;
       selectedCell = { x: c.x, y: c.y }; updateEditSelection();
-      if (shipTileSelection && shipTileSelection.layer === view.activeLayer && shipTileSelection.mask[c.y * ship.width + c.x] && shipSelectionModeForEvent(evt) === 'create') {
+      if (shipTileSelection && shipTileSelection.layers.includes(view.activeLayer) && shipSelectedTileLayerNames().some((l) => shipTileSelection.layers.includes(l)) && shipTileSelection.mask[c.y * ship.width + c.x] && shipSelectionModeForEvent(evt) === 'create') {
         shipSelectionMove = { start: { x: c.x, y: c.y }, dx: 0, dy: 0 }; return;
       }
       shipSelectPending = { x: c.x, y: c.y, layer: shipTileLayerName(), shiftKey: !!evt.shiftKey, ctrlKey: !!evt.ctrlKey, metaKey: !!evt.metaKey };
@@ -1783,21 +1811,35 @@ function drawEntityMarkers() {
   }
   function shipMoveTileSelection(dx, dy) {
     const sel = shipTileSelection; if (!sel || (!dx && !dy)) return;
-    const layer = sel.layer; if (layer !== shipTileLayerName()) { setShipStatus('选区属于另一个图层；请先切回该图层。'); return; }
+    const layers = sel.layers.filter((l) => shipSelectedTileLayerNames().includes(l));
+    if (!layers.length) { setShipStatus('选区属于未选中的图层；请先在图层面板选中对应层。'); return; }
     pushShipEditHistory();
-    const W = ship.width, H = ship.height, entries = [], src = [];
-    for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) if (sel.mask[y * W + x]) { entries.push({ x, y, s: editableCellState(x, y) }); src.push({ x, y }); }
-    shipApplyBrushCells(src, null, true);
+    const W = ship.width, H = ship.height, pieces = layers.map((layer) => ({ layer, entries: [] }));
+    // Snapshot all selected layers before clearing, so overlapping moves and FG/BG copies stay consistent.
+    for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) if (sel.mask[y * W + x]) {
+      const i = y * W + x;
+      for (const p of pieces) {
+        if (p.layer === 'fg') p.entries.push({ x, y, material: ship.fg[i], hue: ship.fgHue[i], variant: ship.fgColorVariant[i], collision: ship.collision[i], liquid: ship.liquid[i], dungeonId: ship.dungeonId[i] });
+        else p.entries.push({ x, y, material: ship.bg[i], hue: ship.bgHue[i], variant: ship.bgColorVariant[i] });
+      }
+    }
+    for (const p of pieces) for (const en of p.entries) {
+      const s = editableCellState(en.x, en.y);
+      if (p.layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = 0; s.liquid = 0; s.dungeonId = 0; }
+      else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
+      rememberShipCellOriginal(en.x, en.y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(en.x, en.y), s);
+    }
     const mask = new Uint8Array(W * H); let n = 0;
-    for (const en of entries) {
+    for (const p of pieces) for (const en of p.entries) {
       const x = en.x + dx, y = en.y + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const s = editableCellState(x, y);
-      if (layer === 'fg') { s.fg = en.s.fg; s.fgHue = en.s.fgHue; s.fgColorVariant = en.s.fgColorVariant; s.collision = en.s.collision; }
-      else { s.bg = en.s.bg; s.bgHue = en.s.bgHue; s.bgColorVariant = en.s.bgColorVariant; }
+      if (p.layer === 'fg') { s.fg = en.material; s.fgHue = en.hue; s.fgColorVariant = en.variant; s.collision = en.collision; s.liquid = en.liquid; s.dungeonId = en.dungeonId; }
+      else { s.bg = en.material; s.bgHue = en.hue; s.bgColorVariant = en.variant; }
       rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(x, y), s); mask[y * W + x] = 1; n++;
     }
-    shipSetTileSelectionMask(mask, layer); refreshAfterShipEdits();
-    setShipStatus(`已移动选区 ${n} 格（${layer}）· 偏移 ${dx},${dy} · Ctrl+Z 可撤销。`);
+    if (!shipSetTileSelectionMask(mask, layers)) setShipStatus(`已把选区移出画幅：图幅内剩余部分已写入，${layers.join(' + ')} 层 · 偏移 ${dx},${dy} · Ctrl+Z 可撤销。`);
+    else setShipStatus(`已移动选区 ${sel.w}×${sel.h} → 偏移 ${dx},${dy}（${layers.join(' + ')} 层，${n} 个层格）· Ctrl+Z 可撤销。`);
+    refreshAfterShipEdits();
   }
   function shipPaletteColor(id) {
     const c = window.ShipMaterialCatalog?.color(id) || (window.SHIP_MATERIAL_COLORS || {})[id]; if (c) return c;
@@ -2844,8 +2886,8 @@ queueShipDepNotice({ missingMaterial:(ms.missing||[]).length, conflicts:(ms.conf
       } });
       if (seq !== loadSeq) return;
       const rawEntitySource = doc._entitySource;
-      ship = doc; view.flipY = true; view.showBg = true; view.showFg = true; view.showEntities = true; view.useTextures = true; view.showObjects = true; view.showOverrides = false; view.showStructure = false; view.showStructureBg = true; view.activeLayer = 'fg'; structureBgOriginal = JSON.parse(JSON.stringify((doc.metadata.centralStructure && doc.metadata.centralStructure.backgroundOverlays) || [])); structureBgBlank = false; buildCollisionOverrideMask(doc); buildEntityIndex(doc);
-      byId('shipFlipY').checked = view.flipY; byId('shipShowBg').checked = view.showBg; byId('shipShowFg').checked = view.showFg; byId('shipShowEntities').checked = view.showEntities; byId('shipUseTextures').checked = view.useTextures; byId('shipShowOverrides').checked = view.showOverrides; byId('shipShowObjects').checked = view.showObjects; byId('shipShowStructure').checked = view.showStructure; byId('shipShowStructureBg').checked = view.showStructureBg; for (const b of document.querySelectorAll('.ship-layer-select')) b.classList.toggle('active', b.dataset.layer === view.activeLayer); syncStructureBgBlankUi(); syncShipToolButtons();
+      ship = doc; view.flipY = true; view.showBg = true; view.showFg = true; view.showEntities = true; view.useTextures = true; view.showObjects = true; view.showOverrides = false; view.showStructure = false; view.showStructureBg = true; view.activeLayer = 'fg'; shipLayerSelection = ['fg']; structureBgOriginal = JSON.parse(JSON.stringify((doc.metadata.centralStructure && doc.metadata.centralStructure.backgroundOverlays) || [])); structureBgBlank = false; buildCollisionOverrideMask(doc); buildEntityIndex(doc);
+      byId('shipFlipY').checked = view.flipY; byId('shipShowBg').checked = view.showBg; byId('shipShowFg').checked = view.showFg; byId('shipShowEntities').checked = view.showEntities; byId('shipUseTextures').checked = view.useTextures; byId('shipShowOverrides').checked = view.showOverrides; byId('shipShowObjects').checked = view.showObjects; byId('shipShowStructure').checked = view.showStructure; byId('shipShowStructureBg').checked = view.showStructureBg; shipSyncLayerButtons(); syncStructureBgBlankUi(); syncShipToolButtons();
       setBusy(false); hideEmpty(); summarize(doc); updateCellInfo(); buildBitmap(); ensureMaterialOptions(); updateEditSelection();
       fitShipView(); drawShip();
       prepareShipTextures(doc);
@@ -2929,10 +2971,27 @@ async function openShipView() {
   function setShipActiveLayer(name) {
     if (name !== view.activeLayer) { shipTileSelection = null; shipMarquee = null; shipShape = null; shipSelectionMove = null; shipSelectPending = null; shipObjectPending = null; shipObjectMarquee = null; }
     view.activeLayer = name;
-    for (const b of document.querySelectorAll('.ship-layer-select')) b.classList.toggle('active', b.dataset.layer === name);
+    shipLayerSelection = (name === 'fg' || name === 'bg') ? [name] : [];
+    shipSyncLayerButtons();
     syncShipToolButtons(); renderShipPalette(); scheduleDraw();
   }
-  for (const b of document.querySelectorAll('.ship-layer-select')) b.addEventListener('click', () => setShipActiveLayer(b.dataset.layer));
+  function toggleShipTileLayerSelection(name) {
+    if (!ship || (name !== 'fg' && name !== 'bg')) return;
+    let names = shipSelectedTileLayerNames();
+    if (names.includes(name)) {
+      if (names.length <= 1) { setShipStatus('至少保留一个选中的瓦片层（前景或背景）。'); return; }
+      names = names.filter((n) => n !== name);
+      if (view.activeLayer === name) view.activeLayer = names[0];
+    } else {
+      names.push(name);
+      if (view.activeLayer !== 'fg' && view.activeLayer !== 'bg') view.activeLayer = name;
+    }
+    shipLayerSelection = names;
+    if (shipTileSelection) shipSetTileSelectionMask(shipTileSelection.mask, names);
+    shipSyncLayerButtons(); syncShipToolButtons(); renderShipPalette(); scheduleDraw();
+    setShipStatus(`选中瓦片层 (${names.length})：${names.join(' + ')} · 主层 ${view.activeLayer}；Shift+单击可继续加选/减选`);
+  }
+  for (const b of document.querySelectorAll('.ship-layer-select')) b.addEventListener('click', (e) => { if (e.shiftKey && (b.dataset.layer === 'fg' || b.dataset.layer === 'bg')) toggleShipTileLayerSelection(b.dataset.layer); else setShipActiveLayer(b.dataset.layer); });
   function syncStructureBgBlankUi() {
     const row = byId('shipStructureBgRow'), btn = byId('shipStructureBgBlankBtn'), sel = row && row.querySelector('.ship-layer-select'), cb = byId('shipShowStructureBg'); if (!row) return;
     const hasOrig = !!(structureBgOriginal && structureBgOriginal.length);
@@ -3139,8 +3198,10 @@ async function openShipView() {
     validateObjectPlacement: shipValidateObjectPlacement,
     getStrictPlacementContext: () => { const c = shipBuildPlacementContext(); return { oldSpaces: c.oldSpaces.size, objectMaterialCells: c.objectMaterialCells.size, objectCollisionCells: c.objectCollisionCells.size, approximateOldObjects: c.approxOld, missingOldVolume: c.missingOldVolume, protectedIds: [...c.protectedIds] }; },
     getOrientationPlacementReason: (name, x, y, index) => { const c = shipBuildPlacementContext(); return shipOrientationPlacementReason(c, name, index, x, y); },
-    setTileSelectionRectForTest: (layer, x, y, w, h) => { const W = ship.width, mask = new Uint8Array(W * ship.height); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (xx >= 0 && yy >= 0 && xx < W && yy < ship.height) mask[yy * W + xx] = 1; shipSetTileSelectionMask(mask, layer); scheduleDraw(); return shipTileSelection && { layer: shipTileSelection.layer, x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count }; },
-    getTileSelectionForTest: () => shipTileSelection ? { layer: shipTileSelection.layer, x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count } : null,
+    setTileSelectionRectForTest: (layer, x, y, w, h) => { const W = ship.width, mask = new Uint8Array(W * ship.height); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (xx >= 0 && yy >= 0 && xx < W && yy < ship.height) mask[yy * W + xx] = 1; shipSetTileSelectionMask(mask, layer); scheduleDraw(); return shipTileSelection && { layer: shipTileSelection.layer, layers: shipTileSelection.layers.slice(), x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count }; },
+    getTileSelectionForTest: () => shipTileSelection ? { layer: shipTileSelection.layer, layers: shipTileSelection.layers.slice(), x: shipTileSelection.x, y: shipTileSelection.y, w: shipTileSelection.w, h: shipTileSelection.h, count: shipTileSelection.count } : null,
+    getSelectedTileLayersForTest: () => shipSelectedTileLayerNames(),
+    moveTileSelectionForTest: (dx, dy) => { shipMoveTileSelection(dx, dy); return shipTileSelection ? { x: shipTileSelection.x, y: shipTileSelection.y, layers: shipTileSelection.layers.slice(), count: shipTileSelection.count } : null; },
     setHoverForTest: (x, y) => { hover = { x, y }; selectedCell = { x, y }; },
     getCellForTest: (x, y) => editableCellState(x, y),
     setObjectClipboardForTest: (v, kind = 'object') => { shipObjectClipboard = v; shipClipboardKind = kind; return true; },
