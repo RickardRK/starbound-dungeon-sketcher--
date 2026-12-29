@@ -49,13 +49,13 @@
   }
   async function ensureShipRuntimeData() {
     const jobs = [];
-    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod276'));
-    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod276'));
-    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod276'));
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod276'));
+    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod277'));
+    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod277'));
+    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod277'));
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod277'));
     await Promise.all(jobs);
     // Supplement merges into the base template table, so it must run after that table exists.
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod276');
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod277');
   }
   let sceneCanvas = null, sceneCtx = null, sceneKey = '', textureQueryKey = '', textureEpoch = 0, settleTimer = 0, lastDrawStats = null;
   let sceneFgCanvas = null, sceneFgCtx = null, sceneLayered = false;
@@ -64,6 +64,9 @@
   const TEMPLATE_MAX_VISIBLE_CELLS = 100000, SCENE_FRAME_BUDGET_MS = 12;
   const ENTITY_COLORS = { ObjectEntity: '#ffd166', ItemDropEntity: '#6ef3c2', NpcEntity: '#62d8ff', StagehandEntity: '#ffae65', VehicleEntity: '#d2a8ff', MonsterEntity: '#ff6c7a' };
   const COLLISION_NAMES = ['Null', 'None', 'Platform', 'Dynamic', 'Slippery', 'Block'];
+  // Erasing a foreground tile must leave an empty tile with CollisionKind::None (1).
+  // CollisionKind::Null (0) is for unloaded/un-generated tiles and still collides like Block.
+  const SHIP_COLLISION_NONE = 1;
   let entityByCell = new Map();
   let collisionOverrideMask = null, collisionOverrideCount = 0;
   let textureCache = new Map();
@@ -724,6 +727,14 @@
     const el = byId('shipEntityClipboardStatus'); if (!el) return;
     const c = shipObjectClipboard;
     el.textContent = c && (shipClipboardKind === 'object' || shipClipboardKind === 'entity') ? `实体剪贴板：${c.label || c.data?.name || c.data?.type || '(无名)'} · ${c.name} · 鼠标移到目标格按 Ctrl+V 粘贴新副本` : '实体剪贴板为空。复制实体后，把鼠标移到目标格按 Ctrl+V 粘贴新对象/生物副本。';
+    syncShipTileFlipButtons();
+  }
+  function syncShipTileFlipButtons() {
+    const cb = shipClipboard, tile = shipClipboardKind === 'tile' && cb && Array.isArray(cb.layers);
+    for (const [id, active] of [['shipSelectionFlipH', !!cb?.flipH], ['shipSelectionFlipV', !!cb?.flipV]]) {
+      const b = byId(id); if (!b) continue;
+      b.disabled = !tile; b.classList.toggle('active', tile && active); b.setAttribute('aria-pressed', String(tile && active));
+    }
   }
   function newShipEntityUniqueId() {
     const b = new Uint8Array(16); try { crypto.getRandomValues(b); } catch (_) { for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256); }
@@ -737,7 +748,7 @@
       let art = null;
       if (e.type === 'MonsterEntity') { const d = shipMonsterArtDef(e); if (d) art = { kind: 'monster', def: JSON.parse(JSON.stringify(d)) }; }
       else if (e.type === 'ItemDropEntity') { const d = shipItemDropArtDef(e); if (d) art = { kind: 'itemdrop', def: JSON.parse(JSON.stringify(d)) }; }
-      shipObjectClipboard = { name: vj.name, version: vj.version, label: e.name || '', art, data: JSON.parse(JSON.stringify(vj.data)) };
+      shipObjectClipboard = { name: vj.name, version: vj.version, label: e.name || '', art, preserveOrientation: e.type === 'ObjectEntity', data: JSON.parse(JSON.stringify(vj.data)) };
       shipClipboardKind = vj.name === 'ObjectEntity' ? 'object' : 'entity'; updateShipEntityClipboardStatus();
       setShipStatus(`已复制 ${vj.name.replace(/Entity$/, '')} ${e.name || '(无名)'} 到实体剪贴板；鼠标移到目标格按 Ctrl+V 粘贴新副本。`);
       return true;
@@ -904,7 +915,7 @@
     }
     return (vol.anchorAny === true ? anyValid : true) ? '' : '原版 anchors 锚点条件不满足（anchorAny 未命中）';
   }
-  function shipValidateObjectPlacement(name, x, y, direction) {
+  function shipValidateObjectPlacement(name, x, y, direction, preferredOrientationIndex = null) {
     if (!ship) return { ok: false, reason: '尚未载入飞船' };
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= ship.width || y >= ship.height) return { ok: false, reason: '超出地图范围（实体 tilePosition 必须在地图内）' };
     const vols = shipVolumesForName(name);
@@ -916,12 +927,23 @@
     for (let i = 0; i < vols.length; i++) if (!order.includes(i)) order.push(i);
     const ctx = shipBuildPlacementContext();
     let firstReason = '';
+    // A copied entity keeps its stored placement parameters when that exact orientation can
+    // legally fit at the target. New palette placements still use the normal direction-first
+    // ObjectConfig::findValidOrientation order.
+    if (Number.isInteger(preferredOrientationIndex) && preferredOrientationIndex >= 0 && preferredOrientationIndex < vols.length) {
+      const reason = shipOrientationPlacementReason(ctx, name, preferredOrientationIndex, x, y);
+      if (!reason) {
+        const vol = vols[preferredOrientationIndex];
+        const finalDirection = (vol.direction === 'left' || vol.direction === 'right') ? vol.direction : (requested || 'right');
+        return { ok: true, reason: '', orientationCandidate: preferredOrientationIndex, orientationIndex: preferredOrientationIndex, direction: finalDirection, preservedOrientation: true, checkedOrientations: [preferredOrientationIndex], approximateOldObjects: ctx.approxOld };
+      }
+    }
     for (const i of order) {
       const reason = shipOrientationPlacementReason(ctx, name, i, x, y);
       if (!reason) {
         const vol = vols[i];
         const finalDirection = (vol.direction === 'left' || vol.direction === 'right') ? vol.direction : (requested || 'right');
-        return { ok: true, reason: '', orientationCandidate: i, orientationIndex: i, direction: finalDirection, checkedOrientations: order.slice(0, order.indexOf(i) + 1), approximateOldObjects: ctx.approxOld };
+        return { ok: true, reason: '', orientationCandidate: i, orientationIndex: i, direction: finalDirection, preservedOrientation: false, checkedOrientations: order.slice(0, order.indexOf(i) + 1), approximateOldObjects: ctx.approxOld };
       }
       if (!firstReason) firstReason = reason;
     }
@@ -1171,7 +1193,8 @@
     if (!point) { setShipStatus('先载入飞船并把鼠标移到目标格，再按 Ctrl+V。'); return false; }
     const x = point.x, y = point.y;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= ship.width || y >= ship.height) { setShipStatus('粘贴位置超出地图范围。'); return false; }
-    const vr = shipValidateObjectPlacement(v.data?.name || '', x, y, v.data?.direction); if (!vr.ok) { setShipStatus(`不能放置 ${v.data?.name || ''}：${vr.reason}`); return false; }
+    const preferredOrientation = v.preserveOrientation && Number.isInteger(v.data?.orientationIndex) ? v.data.orientationIndex : null;
+    const vr = shipValidateObjectPlacement(v.data?.name || '', x, y, v.data?.direction, preferredOrientation); if (!vr.ok) { setShipStatus(`不能放置 ${v.data?.name || ''}：${vr.reason}`); return false; }
     const copy = JSON.parse(JSON.stringify(v)); copy.data.tilePosition = [x, y]; if (Number.isInteger(vr.orientationIndex)) copy.data.orientationIndex = vr.orientationIndex; if (vr.direction) copy.data.direction = vr.direction;
     shipClearCopiedObjectWires(copy);
     if (copy.data.uniqueId) copy.data.uniqueId = newShipEntityUniqueId();
@@ -1182,7 +1205,7 @@
       dest.forEach((z) => { z.sectorCount = dest.length + 1; });
       const d = copy.data, summary = { type: 'ObjectEntity', name: d.name || '', x, y, direction: typeof d.direction === 'string' ? d.direction : '', orientationIndex: Number.isFinite(Number(d.orientationIndex)) ? Number(d.orientationIndex) : null, interactive: !!d.interactive, uniqueId: typeof d.uniqueId === 'string' ? d.uniqueId : '', inputWireNodes: shipCloneWireNodes(d.inputWireNodes), outputWireNodes: shipCloneWireNodes(d.outputWireNodes), sectorKey: r.toSectorKey, slot: r.toSlot, sectorCount: dest.length + 1 };
       ship.entities.push(summary); pickedEntity = summary; pickCandidates = [summary]; shipSelectedEntities = [summary]; shipTileSelection = null; buildEntityIndex(ship); updateShipPickInfo(); refreshShipOrderPicker(); preloadShipObjectArt(); scheduleDraw(); pushShipEntityHistory(before);
-      setShipStatus(`已在 (${x},${y}) 粘贴新 Object ${summary.name || '(无名)'}（sector ${r.toSectorKey} slot ${r.toSlot}）· Ctrl+Z 可撤销。`);
+      setShipStatus(`已在 (${x},${y}) 粘贴新 Object ${summary.name || '(无名)'}（${vr.preservedOrientation ? '保留原朝向与参数' : `自动选择合法朝向 ${summary.orientationIndex}`}，sector ${r.toSectorKey} slot ${r.toSlot}）· Ctrl+Z 可撤销。`);
       return true;
     } catch (err) { setShipStatus(`粘贴对象失败：${err.message || err}`); return false; }
   }
@@ -1489,7 +1512,7 @@ function drawEntityMarkers() {
       const x = c.x, y = c.y, k = shipCellKey(x, y); if (x < 0 || y < 0 || x >= ship.width || y >= ship.height) continue;
       const s = editableCellState(x, y);
       if (erase) {
-        if (layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = 0; }
+        if (layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = SHIP_COLLISION_NONE; }
         else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
       } else if (layer === 'fg') {
         s.fg = values.fg; s.fgHue = values.fgHue; s.fgColorVariant = shipMaterialColorable(values.fg) ? shipPaintColorVariant : 0; s.collision = values.collision; s.liquid = values.liquid; s.dungeonId = values.dungeonId;
@@ -1577,7 +1600,7 @@ function drawEntityMarkers() {
     for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) if (sel.mask[y * W + x]) {
       for (const layer of targets) {
         const s = editableCellState(x, y);
-        if (layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = 0; } else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
+        if (layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = SHIP_COLLISION_NONE; } else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
         rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(x, y), s); n++;
       }
     }
@@ -1598,20 +1621,32 @@ function drawEntityMarkers() {
       }
       pieces.push({ layer, entries });
     }
-    shipClipboard = { w: sel.w, h: sel.h, layers: pieces };
+    shipClipboard = { w: sel.w, h: sel.h, layers: pieces, flipH: false, flipV: false };
     shipClipboardKind = 'tile'; updateShipEntityClipboardStatus();
-    setShipStatus(`已复制选区 ${sel.w}×${sel.h}（${sel.count} 格，${sel.layers.join(' + ')} 层）→ 鼠标移到目标格按 Ctrl+V 粘贴`);
+    setShipStatus(`已复制选区 ${sel.w}×${sel.h}（${sel.count} 格，${sel.layers.join(' + ')} 层）→ 鼠标移到目标格按 Ctrl+V 粘贴；X 水平翻转 / Y 垂直翻转`);
+    return true;
+  }
+  function shipFlipTileClipboard(axis) {
+    const cb = shipClipboard;
+    if (!cb || shipClipboardKind !== 'tile' || !Array.isArray(cb.layers)) { setShipStatus('剪贴板里没有瓦片选区；请先框选并 Ctrl+C。'); return false; }
+    if (axis === 'h') cb.flipH = !cb.flipH; else if (axis === 'v') cb.flipV = !cb.flipV; else return false;
+    syncShipTileFlipButtons(); scheduleDraw();
+    setShipStatus(`剪贴板 ${cb.w}×${cb.h}：水平翻转 ${cb.flipH ? '开' : '关'} · 垂直翻转 ${cb.flipV ? '开' : '关'} → 鼠标移到目标格 Ctrl+V 粘贴`);
     return true;
   }
   function shipPasteTileClipboard() {
     const cb = shipClipboard; if (!cb || !Array.isArray(cb.layers)) return false;
     const base = hover || selectedCell, targets = shipSelectedTileLayerNames(); if (!base || !targets.length) { setShipStatus('先选一个目标格和至少一个瓦片层，再 Ctrl+V 粘贴。'); return false; }
     pushShipEditHistory();
-    const W = ship.width, H = ship.height, mask = new Uint8Array(W * H); let n = 0;
+    const W = ship.width, H = ship.height, mask = new Uint8Array(W * H); let n = 0; const pastedLayers = [];
     for (const layer of targets) {
-      const piece = cb.layers.find((p) => p.layer === layer) || (cb.layers.length === 1 ? cb.layers[0] : null); if (!piece) continue;
+      // Only paste a layer that was actually copied. Never reuse the foreground piece for the
+      // background (or vice versa) when the user later selects both layers.
+      const piece = cb.layers.find((p) => p.layer === layer); if (!piece) continue;
+      pastedLayers.push(layer);
       for (const it of piece.entries) {
-        const x = base.x + it.dx, y = base.y + it.dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const dx = cb.flipH ? cb.w - 1 - it.dx : it.dx, dy = cb.flipV ? cb.h - 1 - it.dy : it.dy;
+        const x = base.x + dx, y = base.y + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
         const s = editableCellState(x, y), k = shipCellKey(x, y);
         // Preserve the destination's other layer. FG metadata copies only from an FG piece.
         if (layer === 'fg') { s.fg = it.material; s.fgHue = it.hue; s.fgColorVariant = it.variant; if (piece.layer === 'fg') { s.collision = it.collision; s.liquid = it.liquid; s.dungeonId = it.dungeonId; } }
@@ -1619,8 +1654,9 @@ function drawEntityMarkers() {
         rememberShipCellOriginal(x, y); applyShipStateArrays(s); pendingEdits.set(k, s); mask[y * W + x] = 1; n++;
       }
     }
-    shipTileSelection = null; shipSetTileSelectionMask(mask, targets); refreshAfterShipEdits();
-    setShipStatus(`已粘贴选区 ${cb.w}×${cb.h} → ${targets.join(' + ')} 层（${n} 个层格），左上角位于 ${base.x},${base.y}；未选中的层保持不变。`);
+    const skipped = targets.filter((layer) => !pastedLayers.includes(layer));
+    shipTileSelection = null; shipSetTileSelectionMask(mask, pastedLayers); refreshAfterShipEdits();
+    setShipStatus(`已粘贴选区 ${cb.w}×${cb.h} → ${pastedLayers.join(' + ')} 层（${n} 个层格），左上角位于 ${base.x},${base.y}${cb.flipH ? ' · 水平翻转' : ''}${cb.flipV ? ' · 垂直翻转' : ''}${skipped.length ? `；剪贴板不含 ${skipped.join(' + ')}，对应层保持不变（复制时需同时选中该层）` : '；未选中的层保持不变'}。`);
     return true;
   }
   function shipSelectAllTiles() {
@@ -1825,7 +1861,7 @@ function drawEntityMarkers() {
     }
     for (const p of pieces) for (const en of p.entries) {
       const s = editableCellState(en.x, en.y);
-      if (p.layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = 0; s.liquid = 0; s.dungeonId = 0; }
+      if (p.layer === 'fg') { s.fg = 65535; s.fgHue = 0; s.fgColorVariant = 0; s.collision = SHIP_COLLISION_NONE; s.liquid = 0; s.dungeonId = 0; }
       else { s.bg = 65535; s.bgHue = 0; s.bgColorVariant = 0; }
       rememberShipCellOriginal(en.x, en.y); applyShipStateArrays(s); pendingEdits.set(shipCellKey(en.x, en.y), s);
     }
@@ -1978,7 +2014,7 @@ function drawEntityMarkers() {
         const wd = shipWireDefFor(params.objectName || name, params);
         vj = { name: 'ObjectEntity', version: 9, data: { orientationIndex: 0, tilePosition: [0, 0], inputWireNodes: shipEmptyWireNodes(wd.in.length), direction: ori.direction === 'right' ? 'right' : 'left', name: params.objectName || name, scriptStorage: {}, parameters: params, uniqueId: null, outputWireNodes: shipEmptyWireNodes(wd.out.length), interactive: false } };
       }
-      shipObjectClipboard = { name: vj.name, version: vj.version, data: JSON.parse(JSON.stringify(vj.data)) }; shipClipboardKind = 'object';
+      shipObjectClipboard = { name: vj.name, version: vj.version, preserveOrientation: false, data: JSON.parse(JSON.stringify(vj.data)) }; shipClipboardKind = 'object';
       shipPalettePlacement = true; shipPaletteSelectedObject = name; if (view.activeLayer !== 'objects') setShipActiveLayer('objects'); setShipTool('paint'); const palHost = byId('shipPalette'), palTop = palHost ? palHost.scrollTop : 0; renderShipPalette(); if (palHost) palHost.scrollTop = palTop; updateShipEntityClipboardStatus();
       setShipStatus(`对象调色板：${name} 模板 → 点击画布格子放置新副本（Esc 取消）`);
     } catch (err) { setShipStatus(`准备对象模板失败：${err.message || err}`); }
@@ -1992,6 +2028,8 @@ function drawEntityMarkers() {
     if (!selectedCell) { selectedCell = hover ? { x: hover.x, y: hover.y } : { x: Math.floor(ship.width / 2), y: Math.floor(ship.height / 2) }; updateEditSelection(); }
     setMaterialField(byId(view.activeLayer === 'bg' ? 'shipEditBg' : 'shipEditFg'), id);
     byId(view.activeLayer === 'bg' ? 'shipEditBgHue' : 'shipEditFgHue').value = '0';
+    const defaultCollision = materialDefaultCollision(id);
+    if (view.activeLayer === 'fg' && defaultCollision !== null) byId('shipEditCollision').value = defaultCollision;
     shipPaletteSelectedId = id;
     shipRecentMaterials = [id, ...shipRecentMaterials.filter((x) => x !== id)].slice(0, 10); saveShipRecent();
     if (shipActiveTool !== 'paint' && shipActiveTool !== 'fill') setShipTool('paint'); else { syncShipToolButtons(); scheduleDraw(); }
@@ -2412,7 +2450,7 @@ function resetSceneFgCanvas(cw, ch, dpr) {
   function clearStructureAt(x, y) {
     if (!ship) return false; const i = y * ship.width + x; let n = 0;
     rememberShipCellOriginal(x, y);
-    if (ship.fg[i] === 65533) { ship.fg[i] = 65535; ship.collision[i] = 0; n++; }
+    if (ship.fg[i] === 65533) { ship.fg[i] = 65535; ship.collision[i] = SHIP_COLLISION_NONE; n++; }
     if (ship.bg[i] === 65533) { ship.bg[i] = 65535; n++; }
     if (!n) return false;
     pushShipEditHistory();
@@ -2869,7 +2907,7 @@ queueShipDepNotice({ missingMaterial:(ms.missing||[]).length, conflicts:(ms.conf
     // Load them on first ship open to keep dungeon startup lean; failure must not block parsing.
     try { await ensureShipRuntimeData(); } catch (e) { console.warn('Ship runtime data lazy load failed', e); }
     currentShipFile = file; selectedCell = null; pendingEdits.clear(); shipSourceBytes = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = false; shipSha = ''; pickedEntity = null; pickCandidates = []; resetShipEditSession();
-    const seq = ++loadSeq; cancelInteraction(); cancelSceneJob(); sceneKey = ''; structureBackground = null; structureBgOriginal = null; structureBgBlank = false; overlay.hidden = false; document.body.classList.add('ship-view-open');
+    const seq = ++loadSeq; cancelInteraction(); cancelSceneJob(); sceneKey = ''; structureBackground = null; structureBgOriginal = null; structureBgBlank = false; overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open');
     textureCache = new Map(); texturePending = new Set(); textureWantedNames = new Set(); objectArtImages = new Map(); objectArtPending = new Set();
     byId('shipFileLabel').textContent = file.name; setBusy(true);
     ship = null; bitmap = null; hover = null; drag = null; resetInfo();
@@ -2928,7 +2966,7 @@ async function openShipView() {
     if (isOpen()) return;
     if (window.DungeonDebug && DungeonDebug.beginShipTilesetIsolation) DungeonDebug.beginShipTilesetIsolation();
     loadSeq++; cancelInteraction(); cancelSceneJob(); sceneKey = '';
-    overlay.hidden = false; document.body.classList.add('ship-view-open');
+    overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open');
     ship = null; bitmap = null; hover = null; drag = null; selectedCell = null; pickedEntity = null; pickCandidates = []; pendingEdits.clear(); shipSourceBytes = null; currentShipFile = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = true; shipSha = ''; resetShipEditSession();
     setBusy(false); resetInfo(); updateEditSelection();
     byId('shipFileLabel').textContent = '未选择 .shipworld';
@@ -2940,7 +2978,7 @@ async function openShipView() {
   function closeShipViewer() {
     if (!isOpen()) return; loadSeq++;
     if (window.DungeonDebug && DungeonDebug.endShipTilesetIsolation) DungeonDebug.endShipTilesetIsolation();
-    if (window.ShipWorldTextures && ShipWorldTextures.invalidateMaterialPreviewLookup) ShipWorldTextures.invalidateMaterialPreviewLookup(); cancelInteraction(); cancelSceneJob(); sceneKey = ''; overlay.hidden = true; document.body.classList.remove('ship-view-open'); spaceDown = false; canvas.style.cursor = '';
+    if (window.ShipWorldTextures && ShipWorldTextures.invalidateMaterialPreviewLookup) ShipWorldTextures.invalidateMaterialPreviewLookup(); cancelInteraction(); cancelSceneJob(); sceneKey = ''; overlay.hidden = true; window.__shipViewerOpen = false; document.body.classList.remove('ship-view-open'); spaceDown = false; canvas.style.cursor = '';
     ship = null; bitmap = null; hover = null; drag = null; selectedCell = null; pickedEntity = null; pickCandidates = []; pendingEdits.clear(); shipSourceBytes = null; currentShipFile = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = true; shipSha = ''; resetShipEditSession(); setBusy(false); updateEditSelection();
     setShipStatus('P1 副本编辑：原文件只读；改动只在内存，导出为新的 .shipworld 副本。');
   }
@@ -2955,7 +2993,7 @@ async function openShipView() {
   const shipDepToastLog = byId('shipDepToastLog'); if (shipDepToastLog) shipDepToastLog.onclick = () => { closeShipDepToast(); const lb = byId('logMenuBtn'); if (lb) lb.click(); };
   const shipDepToastClose = byId('shipDepToastClose'); if (shipDepToastClose) shipDepToastClose.onclick = closeShipDepToast;
   const shipLogBtn = byId('shipLogBtn'); if (shipLogBtn) shipLogBtn.onclick = () => { const lb = byId('logMenuBtn'); if (lb) lb.click(); };
-  const shipHelpShortcuts = byId('shipHelpShortcuts'); if (shipHelpShortcuts) shipHelpShortcuts.onclick = () => { setShipStatus('快捷键：B画笔 E橡皮 V选择 L直线 R矩形 F填充 I取色 Q检查 / Ctrl+Z撤销 Ctrl+Y重做 / Ctrl+C复制 Ctrl+V粘贴 Ctrl+A全选 Delete清除选区 / Ctrl+滚轮缩放 / 空格+左键或中键平移 / Esc先清选区再关闭。'); };
+  const shipHelpShortcuts = byId('shipHelpShortcuts'); if (shipHelpShortcuts) shipHelpShortcuts.onclick = () => { setShipStatus('快捷键：B画笔 E橡皮 V选择 L直线 R矩形 F填充 I取色 Q检查 / Ctrl+Z撤销 Ctrl+Y重做 / Ctrl+C复制 Ctrl+V粘贴 Ctrl+A全选 Delete清除选区 / 瓦片复制后 X水平翻转 Y垂直翻转 / Ctrl+滚轮缩放 / 空格+左键或中键平移 / Esc先清选区再关闭。'); };
   const shipOpenAnotherBtn = byId('shipOpenAnotherBtn'); if (shipOpenAnotherBtn) shipOpenAnotherBtn.onclick = openPicker;
   const shipMenuSelectTool = byId('shipMenuSelectTool'); if (shipMenuSelectTool) shipMenuSelectTool.onclick = () => setShipTool('select');
   for (const b of document.querySelectorAll('.ship-menubar [data-target]')) b.onclick = () => { const el = byId(b.dataset.target); if (el) el.click(); };
@@ -3135,6 +3173,7 @@ async function openShipView() {
       } else {
         const toolByKey = { b: 'paint', e: 'erase', v: 'select', l: 'line', r: 'rect', f: 'fill', i: 'eyedropper', q: 'inspect' };
         if (toolByKey[k]) { e.preventDefault(); setShipTool(toolByKey[k]); }
+        else if ((k === 'x' || k === 'y') && shipClipboardKind === 'tile' && shipClipboard) { e.preventDefault(); shipFlipTileClipboard(k === 'x' ? 'h' : 'v'); }
         else if (k === 'g') { e.preventDefault(); toggleShipGrid(); }
         else if (k === '0') { e.preventDefault(); fitShipView(); }
         else if (k === 'delete' || k === 'backspace') { e.preventDefault(); if (shipTileSelection) shipDeleteTileSelection(); else if (pickedEntity) shipDeletePickedEntity(); }
@@ -3156,6 +3195,8 @@ async function openShipView() {
   const shipRedoBtn = byId('shipRedoBtn'); if (shipRedoBtn) shipRedoBtn.onclick = redoShipEdit;
   const shipSelectionCopyBtn = byId('shipSelectionCopyBtn'); if (shipSelectionCopyBtn) shipSelectionCopyBtn.onclick = () => { if (shipTileSelection || pickedEntity) void shipCopySelectionOrEntity(); else setShipStatus('复制：请先用选择工具 (V) 框选前景/背景瓦片，或点选一个实体。'); };
   const shipSelectionPasteBtn = byId('shipSelectionPasteBtn'); if (shipSelectionPasteBtn) shipSelectionPasteBtn.onclick = () => { if ((shipClipboardKind === 'object' || shipClipboardKind === 'entity') && shipObjectClipboard || shipClipboard) void shipPasteClipboardAuto(); else setShipStatus('粘贴：剪贴板为空，请先复制瓦片选区或实体。'); };
+  const shipSelectionFlipHBtn = byId('shipSelectionFlipH'); if (shipSelectionFlipHBtn) shipSelectionFlipHBtn.onclick = () => shipFlipTileClipboard('h');
+  const shipSelectionFlipVBtn = byId('shipSelectionFlipV'); if (shipSelectionFlipVBtn) shipSelectionFlipVBtn.onclick = () => shipFlipTileClipboard('v');
   const shipSelectionAllBtn = byId('shipSelectionAllBtn'); if (shipSelectionAllBtn) shipSelectionAllBtn.onclick = () => shipSelectAllTiles();
   const shipSelectionDeleteBtn = byId('shipSelectionDeleteBtn'); if (shipSelectionDeleteBtn) shipSelectionDeleteBtn.onclick = () => { if (!shipDeleteTileSelection()) setShipStatus('删除选区：请先在 前景/背景 层创建瓦片选区。'); };
   const shipFitViewBtn = byId('shipFitViewBtn'); if (shipFitViewBtn) shipFitViewBtn.onclick = fitShipView;
@@ -3214,7 +3255,7 @@ async function openShipView() {
     getWireUiState: () => ({ mode: shipWireMode, pending: shipWirePending ? shipWireNodeSummary(shipWirePending) : '', selected: shipWireSelected || '', busy: shipWireBusy }),
     getRenderExportUiState: () => ({ mode: shipRenderExportMode, rect: shipRenderExportRect ? { ...shipRenderExportRect } : null, dialogOpen: !!window.StarboundRenderExport?.isOpen() }),
     undoEdit: undoShipEdit, redoEdit: redoShipEdit,
-    pickEntityByTypeForTest: (type) => { const e = ship.entities.find((x) => x.type === type && !['ObjectEntity', 'MonsterEntity', 'ItemDropEntity', 'NpcEntity', 'StagehandEntity', 'VehicleEntity'].includes(x.type) === false); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
+    pickEntityByTypeForTest: (type, name = '', orientationIndex = null) => { const e = ship.entities.find((x) => x.type === type && (!name || x.name === name) && (orientationIndex === null || Number(x.orientationIndex) === Number(orientationIndex))); if (!e) return null; pickedEntity = e; pickCandidates = [e]; shipSelectedEntities = [e]; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw(); return { type: e.type, name: e.name, x: e.x, y: e.y, orientationIndex: e.orientationIndex, direction: e.direction, moveDisabled: byId('shipEntityMoveBtn').disabled, copyDisabled: byId('shipEntityCopyBtn').disabled, dupDisabled: byId('shipEntityDuplicateBtn').disabled }; },
     copyPicked: shipCopyPickedObject, duplicatePicked: shipDuplicatePickedEntity,
     movePicked: shipMovePickedEntity,
     getCreatureArtDef: (type, x, y, name) => { const e = { type, x, y, name: name || '' }; return type === 'MonsterEntity' ? (shipMonsterArtDef(e) ? JSON.parse(JSON.stringify(shipMonsterArtDef(e))) : null) : type === 'ItemDropEntity' ? (shipItemDropArtDef(e) ? JSON.parse(JSON.stringify(shipItemDropArtDef(e))) : null) : null; },

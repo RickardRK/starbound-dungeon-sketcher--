@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.10'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.11'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -27,10 +27,40 @@ let colorGroupRefreshTimer = 0;
 let baseCacheKey = '';
 let pendingBaseRegion = null;
 let templateRenderOverride = null; // shipworld template draw must not inherit editor map tile size/active layer
+let activeMapImages = new Set();
+let pendingMapImages = new Set();
+let mapImageRedrawTimer = 0;
+let mapImageFallbackTimer = 0;
+let templateSpriteCache = new Map();
+let templateSpriteCacheMap = null;
+let templateMatchCache = new WeakMap();
 let lastImportedMapFile = null;
 let importedModDirectorySignatures = new Set();
-function invalidateBaseCache() { baseCacheKey = ''; pendingBaseRegion = null; }
+function invalidateBaseCache(clearTemplateMatches = true) { baseCacheKey = ''; pendingBaseRegion = null; if (clearTemplateMatches) templateMatchCache = new WeakMap(); }
+function markActiveMapImage(img) {
+  if (!img) return;
+  activeMapImages.add(img);
+  if (!img.complete) {
+    pendingMapImages.add(img);
+    if (!mapImageFallbackTimer) mapImageFallbackTimer = setTimeout(() => { mapImageFallbackTimer = 0; scheduleMapImageRedraw(); }, 2500);
+  }
+}
+function settleMapImageLoad(img) {
+  if (!activeMapImages.has(img)) { schedulePaletteRefresh(); return; }
+  templateSpriteCache.clear();
+  pendingMapImages.delete(img);
+  if (pendingMapImages.size) return;
+  clearTimeout(mapImageFallbackTimer); mapImageFallbackTimer = 0;
+  scheduleMapImageRedraw();
+}
+// Palette thumbnails and color-group sampling load many images. Their onload must not force a
+// full map render unless that same decoded image is actually drawn by the current map frame.
+function scheduleMapImageRedraw() {
+  if (mapImageRedrawTimer) clearTimeout(mapImageRedrawTimer);
+  mapImageRedrawTimer = setTimeout(() => { mapImageRedrawTimer = 0; invalidateBaseCache(false); scheduleRender(); }, 100);
+}
 function markBaseEditCell(x, y) {
+  templateMatchCache = new WeakMap();
   if (!baseCacheKey) return;
   const x0 = Math.max(0, x - 4), y0 = Math.max(0, y - 4);
   if (!pendingBaseRegion) pendingBaseRegion = { x0, y0, x1: x + 5, y1: y + 5 };
@@ -60,6 +90,13 @@ function markBaseEditCell(x, y) {
     return parseEntityRenderLayerValue(OBJECT_RENDER_LAYERS[name] || 'Object');
   }
   const MATERIAL_ID_BY_NAME = (() => { const m = new Map(); for (const [id, name] of Object.entries(window.SHIP_MATERIAL_IDS || {})) { const k = String(name).toLowerCase(); if (!m.has(k)) m.set(k, Number(id)); } return m; })();
+  let materialNameCache = new WeakMap(), materialDefinitionCache = new WeakMap(), materialTemplateCache = new WeakMap();
+  let genericTemplateCache = new WeakMap(), markerEntryCache = new WeakMap(), surfaceEntryCache = new WeakMap();
+  function invalidateEntryMetadataCaches() {
+    materialNameCache = new WeakMap(); materialDefinitionCache = new WeakMap(); materialTemplateCache = new WeakMap();
+    genericTemplateCache = new WeakMap(); markerEntryCache = new WeakMap(); surfaceEntryCache = new WeakMap();
+    templateSpriteCache.clear(); templateSpriteCacheMap = null;
+  }
   const materialRenderInfoCache = new WeakMap();
   function materialRenderInfoForEntry(entry) {
     let c = materialRenderInfoCache.get(entry); if (c) return c;
@@ -69,8 +106,11 @@ function markBaseEditCell(x, y) {
     materialRenderInfoCache.set(entry, c); return c;
   }
   function materialNameForEntry(entry) {
+    if (entry && typeof entry === 'object') { const cached = materialNameCache.get(entry); if (cached !== undefined) return cached; }
     const p = entry?.properties || {};
-    return String(p.material || p.materialName || baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').replace(/\.png$/i, '')).toLowerCase();
+    const name = String(p.material || p.materialName || baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').replace(/\.png$/i, '')).toLowerCase();
+    if (entry && typeof entry === 'object') materialNameCache.set(entry, name);
+    return name;
   }
   function entryIsForegroundOnly(entry) {
     const p = entry?.properties || {}, name = materialNameForEntry(entry);
@@ -301,10 +341,22 @@ function markBaseEditCell(x, y) {
   function joinPath(a, b) { return normalizePath((a ? a + '/' : '') + b); }
   function baseName(p) { return String(p || '').split(/[\\/]/).pop(); }
   const preferredFileSuffixCache = new Map();
+  let preferredFileBuckets = null;
+  function buildPreferredFileBuckets() {
+    const buckets = new Map();
+    for (const key of state.fileMap.keys()) {
+      const base = key.slice(key.lastIndexOf('/') + 1), list = buckets.get(base);
+      if (list) list.push(key); else buckets.set(base, [key]);
+    }
+    preferredFileBuckets = buckets;
+  }
+  function invalidateFileLookupCaches() { preferredFileSuffixCache.clear(); preferredFileBuckets = null; }
   function findPreferredFile(suffix) {
     if (preferredFileSuffixCache.has(suffix)) return preferredFileSuffixCache.get(suffix);
+    if (!preferredFileBuckets) buildPreferredFileBuckets();
     let fallback = '';
-    for (const key of state.fileMap.keys()) {
+    const base = String(suffix).slice(String(suffix).lastIndexOf('/') + 1);
+    for (const key of (preferredFileBuckets.get(base) || [])) {
       if (!key.endsWith(suffix)) continue;
       if (key.toLowerCase().includes('/assets/')) { preferredFileSuffixCache.set(suffix, key); return key; }
       if (!fallback) fallback = key;
@@ -347,14 +399,20 @@ function markBaseEditCell(x, y) {
   };
   const GENERIC_TEMPLATE_NAMES = new Set(['classic', 'row', 'sloped', 'girder', 'pipe', 'column', 'screw', 'platform', 'rail']);
   function hasGenericTemplate(entry) {
+    if (entry && typeof entry === 'object' && genericTemplateCache.has(entry)) return genericTemplateCache.get(entry);
     const name = materialTemplateFor(entry);
-    return !!name && !!window.STARBOUND_MATERIAL_TEMPLATES?.[name];
+    const result = !!name && !!window.STARBOUND_MATERIAL_TEMPLATES?.[name];
+    if (entry && typeof entry === 'object') genericTemplateCache.set(entry, result);
+    return result;
   }
   function materialDefinitionFor(entry) {
+    if (entry && typeof entry === 'object' && materialDefinitionCache.has(entry)) return materialDefinitionCache.get(entry);
     if (entry?.tilesetKind && entry.tilesetKind !== 'materials') return null;
-    const p = entry?.properties || {};
-    const name = String(p.material || p.materialName || baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').replace(/\.png$/i, '')).toLowerCase();
-    return (window.ShipMaterialCatalog && window.ShipMaterialCatalog.definition(name)) || window.STARBOUND_MATERIAL_DEFS?.[name] || null;
+    const name = materialNameForEntry(entry);
+    const definition = (window.ShipMaterialCatalog && window.ShipMaterialCatalog.definition(name)) || window.STARBOUND_MATERIAL_DEFS?.[name] || null;
+    // Non-material entries are intentionally not cached because they return before resolution.
+    if (entry && typeof entry === 'object' && entry.tilesetKind === 'materials') materialDefinitionCache.set(entry, definition);
+    return definition;
   }
   // 取自原版 classic/girder/pipe/column/screw/row/sloped 模板的 representativePiece 区域。
   // 坐标为变体 0、颜色行 0 的源图裁切，不是在 16×16 palette 预览上再裁。
@@ -370,17 +428,24 @@ function markBaseEditCell(x, y) {
     rail: { x: 4, y: 4, w: 8, h: 8 }
   };
   function materialTemplateFor(entry) {
+    if (entry && typeof entry === 'object') { const cached = materialTemplateCache.get(entry); if (cached !== undefined) return cached || null; }
+    let result = null;
     const definition = materialDefinitionFor(entry);
     const fromDefinition = definition && (MATERIAL_TEMPLATE_KEYS[definition.t] || MATERIAL_TEMPLATE_KEYS[(window.ShipMaterialCatalog && window.ShipMaterialCatalog.canonicalTemplate(definition.t)) || '']);
-    if (fromDefinition) return fromDefinition;
-    if (definition && definition.t && window.STARBOUND_MATERIAL_TEMPLATES?.[definition.t]) return definition.t;
-    const name = baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').toLowerCase().replace(/\.png$/, '');
-    for (const [template, names] of Object.entries(MATERIAL_TEMPLATE_NAMES)) if (names.includes(name)) return template;
-    if (name.startsWith('sloped')) return 'sloped';
-    const path = normalizePath(entry?.imagePath || '').toLowerCase();
-    if (path.includes('/palette/')) return findPackedMaterialImage(entry.imagePath) ? 'classic' : null;
-    if (path.includes('/packed/materials/') || path.includes('/tiles/materials/')) return 'classic';
-    return null;
+    if (fromDefinition) result = fromDefinition;
+    else if (definition && definition.t && window.STARBOUND_MATERIAL_TEMPLATES?.[definition.t]) result = definition.t;
+    else {
+      const name = baseName(entry?.imagePath || '').replace(/^\d+[_-]/, '').toLowerCase().replace(/\.png$/, '');
+      for (const [template, names] of Object.entries(MATERIAL_TEMPLATE_NAMES)) if (names.includes(name)) { result = template; break; }
+      if (!result && name.startsWith('sloped')) result = 'sloped';
+      if (!result) {
+        const path = normalizePath(entry?.imagePath || '').toLowerCase();
+        if (path.includes('/palette/')) result = findPackedMaterialImage(entry.imagePath) ? 'classic' : null;
+        else if (path.includes('/packed/materials/') || path.includes('/tiles/materials/')) result = 'classic';
+      }
+    }
+    if (entry && typeof entry === 'object') materialTemplateCache.set(entry, result || '');
+    return result;
   }
   function materialCollisionKindFor(entry) {
     const definition = materialDefinitionFor(entry);
@@ -412,11 +477,13 @@ function markBaseEditCell(x, y) {
     return findPackedMaterialImage(entry?.imagePath || '');
   }
   // 通用模板求值器：移植 OpenStarbound TileDrawer::determineMatchingPieces 的规则语义。
-  function templateNeighborAt(layer, x, y, w, h) {
+  function templateNeighborAt(layer, x, y, w, h, cache) {
     if (x < 0 || y < 0 || x >= w || y >= h) return null;
-    const gid = layer.data[y * w + x]; if (!gid) return null;
-    const found = findEntry(gid); if (!found?.entry) return null;
-    if (found.entry.properties?.invalid === 'true' || isSurfaceEntry(found.entry)) return null;
+    const idx = y * w + x;
+    if (cache && cache.has(idx)) return cache.get(idx);
+    const gid = layer.data[idx]; let found = null;
+    if (gid) { const f = findEntry(gid); if (f?.entry && f.entry.properties?.invalid !== 'true' && !isSurfaceEntry(f.entry)) found = f; }
+    if (cache) cache.set(idx, found);
     return found;
   }
   let templateShadowFrontOverride = null;
@@ -451,7 +518,7 @@ function markBaseEditCell(x, y) {
     }
     return result;
   }
-  function templateMatchList(template, matchList, baseEntry, layer, w, h, baseX, baseY, result) {
+  function templateMatchList(template, matchList, baseEntry, layer, w, h, baseX, baseY, result, neighborCache) {
     let any = false;
     for (const match of matchList || []) {
       if (match.requiredLayer === 'foreground' && layer.name !== 'front') continue;
@@ -464,7 +531,7 @@ function markBaseEditCell(x, y) {
         for (const point of points) {
           const dx = point[0][0], dy = point[0][1], ruleName = point[1];
           const neighborX = baseX + dx, neighborY = baseY - dy;
-          const neighbor = templateNeighborAt(layer, neighborX, neighborY, w, h);
+          const neighbor = templateNeighborAt(layer, neighborX, neighborY, w, h, neighborCache);
           const rule = (template.rules || {})[ruleName] || { entries: [] };
           const valid = templateRuleMatches(ruleName, rule, neighbor, baseEntry, layer, neighborX, neighborY, baseX, baseY);
           if (join === 'any') { ok = ok || valid; if (ok) break; }
@@ -475,7 +542,7 @@ function markBaseEditCell(x, y) {
       any = true;
       for (const piece of match.pieces || []) result.push({ name: piece[0], offset: piece[1] });
       if (match.subMatches?.length) {
-        const subAny = templateMatchList(template, match.subMatches, baseEntry, layer, w, h, baseX, baseY, result);
+        const subAny = templateMatchList(template, match.subMatches, baseEntry, layer, w, h, baseX, baseY, result, neighborCache);
         if (subAny && match.haltOnSubMatch) break;
       }
       if (match.haltOnMatch) break;
@@ -486,9 +553,12 @@ function markBaseEditCell(x, y) {
   function getShadowAtlasImage() {
     if (!shadowAtlasImage) {
       shadowAtlasImage = new Image();
-      shadowAtlasImage.onload = () => { invalidateBaseCache(); scheduleRender(); };
+      const atlas = shadowAtlasImage;
+      shadowAtlasImage.onload = () => settleMapImageLoad(atlas);
+      shadowAtlasImage.onerror = () => settleMapImageLoad(atlas);
       shadowAtlasImage.src = new URL('src/shadows.png', location.href).href;
     }
+    if (!templateRenderOverride) markActiveMapImage(shadowAtlasImage);
     return shadowAtlasImage.complete && shadowAtlasImage.naturalWidth ? shadowAtlasImage : null;
   }
   function variantLimitForPiece(piece, img, row) {
@@ -533,6 +603,7 @@ function markBaseEditCell(x, y) {
   }
   function drawTemplateMaterialTiles(layer, z, bounds = null) {
     const templates = window.STARBOUND_MATERIAL_TEMPLATES; if (!templates) return;
+    if (templateSpriteCacheMap !== state.map) { templateSpriteCache.clear(); templateSpriteCacheMap = state.map; }
     const w = layer.width || state.map.width, h = layer.height || state.map.height, data = layer.data;
     const x0 = bounds ? Math.max(0, bounds.x0) : 0, y0 = bounds ? Math.max(0, bounds.y0) : 0;
     const x1 = bounds ? Math.min(w, bounds.x1) : w, y1 = bounds ? Math.min(h, bounds.y1) : h;
@@ -540,42 +611,87 @@ function markBaseEditCell(x, y) {
     // OSB v0.1.14 TilePainter sorts cells in a terrain layer by QuadZLevel:
     // zLevel<<32 | materialId<<16 | hue<<8 | colorVariant. Stable sort preserves scan order on ties.
     const drawItems = [];
+    let layerMatchCache = null;
+    if (!templateRenderOverride) { layerMatchCache = templateMatchCache.get(layer); if (!layerMatchCache) { layerMatchCache = new Map(); templateMatchCache.set(layer, layerMatchCache); } }
+    const neighborCache = new Map();
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const gid = data[y * w + x]; if (!gid) continue;
       const f = findEntry(gid); if (!f?.entry || f.ts.kind !== 'materials' || isSurfaceEntry(f.entry) || isMarkerEntry(f.ts, f.entry)) continue;
       const key = materialTemplateFor(f.entry); if (!key) continue;
       const template = templates[key]; if (!template) continue;
-      const img = getImage(f.entry); if (!img?.complete) continue;
-      const hits = []; templateMatchList(template, template.matches?.main || [], f.entry, layer, w, h, x, y, hits);
-      if (!hits.length) continue;
+      const img = getImage(f.entry); if (!templateRenderOverride) markActiveMapImage(img);
+      const ci = y * w + x; let cachedMatch = layerMatchCache ? layerMatchCache.get(ci) : null, hits;
+      if (cachedMatch && cachedMatch.gid === gid) hits = cachedMatch.hits;
+      else { hits = []; templateMatchList(template, template.matches?.main || [], f.entry, layer, w, h, x, y, hits, neighborCache); if (layerMatchCache) layerMatchCache.set(ci, { gid, hits }); }
+      if (!hits.length || !img?.complete) continue;
       const storedColorVariant = layerColorVariantAt(layer, x, y);
       const row = entryIsColorable(f.entry) ? (storedColorVariant ?? (templateRenderOverride ? templateRenderOverride.materialColorRow : state.materialColorRow)) : 0;
       const mz = materialRenderInfoForEntry(f.entry);
       drawItems.push({ x, y, f, template, img, hits, row, zKey: mz.z * 4294967296 + mz.id * 65536 + row });
     }
     drawItems.sort((a, b) => a.zKey - b.zKey);
-    ctx.save(); ctx.globalAlpha = (layer.opacity ?? 1) * ((state.renderExporting || templateRenderOverride || layer.name === state.activeLayer) ? 1 : 0.74);
+    const layerAlpha = (layer.opacity ?? 1) * ((state.renderExporting || templateRenderOverride || layer.name === state.activeLayer) ? 1 : 0.74);
+    ctx.save(); ctx.globalAlpha = layerAlpha;
     const snapDest = tileW >= 8, destScale = snapDest ? ctx.getTransform().a : 1, snapDestStart = (v) => snapDest ? Math.floor(v * destScale) / destScale : v, snapDestEnd = (v) => snapDest ? Math.ceil(v * destScale) / destScale : v;
-    for (const it of drawItems) {
-      const { x, y, f, template, img, hits, row } = it;
-      const variant = typeof layer.variantIndexAt === 'function' ? layer.variantIndexAt(x, y, entryVariantCount(f.entry)) : tileVariantIndex(x, y, layer.name, entryVariantCount(f.entry));
-      const tileHue = layerHueAt(layer, x, y); if (tileHue !== null) ctx.filter = `hue-rotate(${tileHue}deg)`;
+    const cacheable = !window.__DUNGEON_DISABLE_TEMPLATE_SPRITE_CACHE && !templateRenderOverride && destScale === 1 && Number.isInteger(tileW) && Number.isInteger(tileH);
+    const buildTileSprite = (it, variant, alpha) => {
+      const { template, img, hits, row } = it, records = []; let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const hit of hits) {
         const piece = template.pieces?.[hit.name]; if (!piece) continue;
         let source = img;
-        if (piece.texture) {
-          if (!/shadows\.png$/i.test(piece.texture)) continue;
-          source = getShadowAtlasImage(); if (!source) continue;
-        }
+        if (piece.texture) { if (!/shadows\.png$/i.test(piece.texture)) continue; source = getShadowAtlasImage(); if (!source) return null; }
         const variantLimit = variantLimitForPiece(piece, source, row), availableVariants = variantAvailabilityForPiece(piece, source, row, variantLimit);
-        let pieceVariant = variant % variantLimit;
-        if (availableVariants) pieceVariant = availableVariants[pieceVariant % availableVariants.length];
+        let pieceVariant = variant % variantLimit; if (availableVariants) pieceVariant = availableVariants[pieceVariant % availableVariants.length];
         const srcX = piece.pos[0] + piece.cs[0] * row + piece.vs[0] * pieceVariant, srcY = piece.pos[1] + piece.cs[1] * row + piece.vs[1] * pieceVariant;
-        const dx1 = snapDestStart(x * tileW + hit.offset[0] * sx), dy1 = snapDestStart((y + 1) * tileH - (hit.offset[1] + piece.size[1]) * sy);
-        const dx2 = snapDestEnd(x * tileW + (hit.offset[0] + piece.size[0]) * sx), dy2 = snapDestEnd((y + 1) * tileH - hit.offset[1] * sy);
-        ctx.drawImage(source, srcX, srcY, piece.size[0], piece.size[1], dx1, dy1, dx2 - dx1, dy2 - dy1);
+        const dx1 = snapDestStart(hit.offset[0] * sx), dx2 = snapDestEnd((hit.offset[0] + piece.size[0]) * sx);
+        const dy1 = snapDestStart(tileH - (hit.offset[1] + piece.size[1]) * sy), dy2 = snapDestEnd(tileH - hit.offset[1] * sy);
+        if (!(dx2 > dx1 && dy2 > dy1)) continue;
+        records.push({ source, srcX, srcY, sw: piece.size[0], sh: piece.size[1], dx1, dy1, dx2, dy2 });
+        minX = Math.min(minX, dx1); minY = Math.min(minY, dy1); maxX = Math.max(maxX, dx2); maxY = Math.max(maxY, dy2);
       }
-      ctx.filter = 'none';
+      if (!records.length) return null;
+      const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.ceil(maxX - minX)); canvas.height = Math.max(1, Math.ceil(maxY - minY));
+      const g = canvas.getContext('2d'); if (!g) return null; g.imageSmoothingEnabled = false; g.globalAlpha = alpha;
+      for (const r of records) g.drawImage(r.source, r.srcX, r.srcY, r.sw, r.sh, r.dx1 - minX, r.dy1 - minY, r.dx2 - r.dx1, r.dy2 - r.dy1);
+      return { canvas, ox: minX, oy: minY };
+    };
+    for (const it of drawItems) {
+      const { x, y, f, template, img, hits, row } = it;
+      const variant = typeof layer.variantIndexAt === 'function' ? layer.variantIndexAt(x, y, entryVariantCount(f.entry)) : tileVariantIndex(x, y, layer.name, entryVariantCount(f.entry));
+      const tileHue = layerHueAt(layer, x, y);
+      let sprite = null;
+      if (cacheable && tileHue === null) {
+        const hitKey = hits.map((hit) => hit.name + '@' + hit.offset.join(',')).join('+');
+        const cacheKey = `${f.entry.gid}|${row}|${variant}|${materialTemplateFor(f.entry)}|${tileW}x${tileH}|${layerAlpha.toFixed(4)}|${hitKey}`;
+        sprite = templateSpriteCache.get(cacheKey);
+        if (sprite === undefined) {
+          sprite = buildTileSprite(it, variant, layerAlpha);
+          if (templateSpriteCache.size >= 4096) templateSpriteCache.clear();
+          templateSpriteCache.set(cacheKey, sprite);
+        }
+      }
+      if (sprite) {
+        // The offscreen tile already contains the layer alpha and the exact snapped piece bounds.
+        ctx.globalAlpha = 1; ctx.drawImage(sprite.canvas, x * tileW + sprite.ox, y * tileH + sprite.oy);
+      } else {
+        ctx.globalAlpha = layerAlpha; if (tileHue !== null) ctx.filter = `hue-rotate(${tileHue}deg)`;
+        for (const hit of hits) {
+          const piece = template.pieces?.[hit.name]; if (!piece) continue;
+          let source = img;
+          if (piece.texture) {
+            if (!/shadows\.png$/i.test(piece.texture)) continue;
+            source = getShadowAtlasImage(); if (!templateRenderOverride) markActiveMapImage(source); if (!source) continue;
+          }
+          const variantLimit = variantLimitForPiece(piece, source, row), availableVariants = variantAvailabilityForPiece(piece, source, row, variantLimit);
+          let pieceVariant = variant % variantLimit;
+          if (availableVariants) pieceVariant = availableVariants[pieceVariant % availableVariants.length];
+          const srcX = piece.pos[0] + piece.cs[0] * row + piece.vs[0] * pieceVariant, srcY = piece.pos[1] + piece.cs[1] * row + piece.vs[1] * pieceVariant;
+          const dx1 = snapDestStart(x * tileW + hit.offset[0] * sx), dy1 = snapDestStart((y + 1) * tileH - (hit.offset[1] + piece.size[1]) * sy);
+          const dx2 = snapDestEnd(x * tileW + (hit.offset[0] + piece.size[0]) * sx), dy2 = snapDestEnd((y + 1) * tileH - hit.offset[1] * sy);
+          ctx.drawImage(source, srcX, srcY, piece.size[0], piece.size[1], dx1, dy1, dx2 - dx1, dy2 - dy1);
+        }
+        ctx.filter = 'none';
+      }
     }
     ctx.restore();
   }
@@ -762,6 +878,7 @@ function markBaseEditCell(x, y) {
   }
   function assignFirstGids(preserve = false, lockedNames = null) {
     state.tilesetsRevision = (state.tilesetsRevision || 0) + 1;
+    templateSpriteCache.clear(); templateSpriteCacheMap = null;
     let gid = 1;
     const locked = lockedNames ? new Set([...lockedNames].map((x) => String(x).toLowerCase())) : null;
     const isLocked = (ts) => locked && (locked.has(normalizePath(ts.path)) || locked.has(baseName(ts.path).toLowerCase()));
@@ -794,10 +911,10 @@ function markBaseEditCell(x, y) {
     // ShipViewer shares this template-drawing resolver, but its material gids belong to the
     // global material catalog. A map-local table from a previously opened dungeon map must
     // never capture ship material gids after switching dungeon -> ship.
-    const shipViewerOpen = !!(window.ShipViewer && window.ShipViewer.isOpen && window.ShipViewer.isOpen());
+    const shipViewerOpen = !!window.__shipViewerOpen;
     const lookupScope = shipViewerOpen ? 'ship:catalog' : 'map:local';
     if (state._entryLookupScope !== lookupScope) { entryLookupCache.clear(); state._entryLookupScope = lookupScope; }
-    if (entryLookupCache.has(id)) return entryLookupCache.get(id);
+    const cachedFound = entryLookupCache.get(id); if (cachedFound !== undefined) return cachedFound;
     let found = null;
     const ranges = state.mapGidRanges;
     if (!shipViewerOpen && Array.isArray(ranges) && ranges.length) {
@@ -835,6 +952,8 @@ function markBaseEditCell(x, y) {
   }
   function analyzeEntryColor(entry, img) {
     if (entry.colorGroup || !img?.naturalWidth) return;
+    // Color-group sampling is only used by the material palette. Object sprites never need it.
+    if (entry.tilesetKind !== 'materials') return;
     try {
       let rect = null;
       if (img.naturalWidth > 64 || img.naturalHeight > 64) {
@@ -863,7 +982,13 @@ function markBaseEditCell(x, y) {
     if (builtin && entry.tilesetKind !== 'materials' && !originalMaterial && !modMaterial && !modObject) {
       const builtinKey = `builtin:${baseName(entry.imagePath)}`;
       if (state.imageCache.has(builtinKey)) return memo(state.imageCache.get(builtinKey));
-      const img = new Image(); img.onload = () => { entry.naturalWidth = img.naturalWidth; entry.naturalHeight = img.naturalHeight; entry.missingImage = false; analyzeEntryColor(entry, img); state.imageCache.set(builtinKey, img); invalidateBaseCache(); scheduleRender(); }; img.src = builtin; state.imageCache.set(builtinKey, img); entry.builtinPreview = true; return memo(img);
+      const img = new Image(); img.onload = () => {
+        entry.naturalWidth = img.naturalWidth; entry.naturalHeight = img.naturalHeight; entry.missingImage = false;
+        analyzeEntryColor(entry, img); state.imageCache.set(builtinKey, img);
+        settleMapImageLoad(img);
+      };
+      img.onerror = () => settleMapImageLoad(img);
+      img.src = builtin; state.imageCache.set(builtinKey, img); entry.builtinPreview = true; return memo(img);
     }
     const packedSloped = isSlopedMaterial(entry) ? findPackedMaterialImage(entry.imagePath) : '';
     const templateSource = materialTemplateSource(entry);
@@ -875,7 +1000,13 @@ function markBaseEditCell(x, y) {
     if ((originalMaterial || modMaterial) && key === normalizePath(originalMaterial || modMaterial)) entry.originalPath = key;
     if (modObject && key === normalizePath(modObject)) entry.modSourcePath = key;
     entry.missingImage = false;
-    const img = new Image(); img.onload = () => { entry.naturalWidth = img.naturalWidth; entry.naturalHeight = img.naturalHeight; analyzeEntryColor(entry, img); state.imageCache.set(key, img); invalidateBaseCache(); scheduleRender(); }; img.src = URL.createObjectURL(f); state.imageCache.set(key, img); return memo(img);
+    const img = new Image(); img.onload = () => {
+      entry.naturalWidth = img.naturalWidth; entry.naturalHeight = img.naturalHeight; analyzeEntryColor(entry, img);
+      state.imageCache.set(key, img);
+      settleMapImageLoad(img);
+    };
+    img.onerror = () => settleMapImageLoad(img);
+    img.src = URL.createObjectURL(f); state.imageCache.set(key, img); return memo(img);
   }
 
   function resetMap() { lastImportedMapFile = null; state.mapGidRanges = []; entryLookupCache.clear();
@@ -1260,14 +1391,20 @@ function markBaseEditCell(x, y) {
     els.colorGroup.replaceChildren(fragment);
   }
   function isMarkerEntry(ts, e) {
+    if (e && typeof e === 'object') { const cached = markerEntryCache.get(e); if (cached !== undefined) return cached; }
     const source = `${ts?.name || ''} ${ts?.path || ''}`.toLowerCase();
-    if (source.includes('miscellaneous')) return true;
+    if (source.includes('miscellaneous')) { if (e && typeof e === 'object') markerEntryCache.set(e, true); return true; }
     const p = e?.properties || {};
-    return p.clear === 'true' || p.surface !== undefined || p.allowOverdrawing === 'true' || p.magicPink === 'true' || String(e?.label || '').toLowerCase().includes('magic pink');
+    const result = p.clear === 'true' || p.surface !== undefined || p.allowOverdrawing === 'true' || p.magicPink === 'true' || String(e?.label || '').toLowerCase().includes('magic pink');
+    if (e && typeof e === 'object') markerEntryCache.set(e, result);
+    return result;
   }
   function isSurfaceEntry(e) {
+    if (e && typeof e === 'object') { const cached = surfaceEntryCache.get(e); if (cached !== undefined) return cached; }
     const p = e?.properties || {};
-    return p.surface !== undefined || /^surface$/i.test(String(e?.label || '').trim());
+    const result = p.surface !== undefined || /^surface$/i.test(String(e?.label || '').trim());
+    if (e && typeof e === 'object') surfaceEntryCache.set(e, result);
+    return result;
   }
   function makeSwatch(kind, id, missing = false) { const c = document.createElement('canvas'); c.width = 16; c.height = 16; const x = c.getContext('2d'); const hue = (id * 47) % 360; x.fillStyle = missing ? '#5a2631' : (kind === 'objects' ? `hsl(${(hue + 260) % 360} 45% 48%)` : `hsl(${hue} 35% 42%)`); x.fillRect(0, 0, 16, 16); x.strokeStyle = missing ? '#ff8794' : '#ffffff55'; x.strokeRect(0, 0, 16, 16); if (missing) { x.beginPath(); x.moveTo(2, 2); x.lineTo(14, 14); x.moveTo(14, 2); x.lineTo(2, 14); x.stroke(); } return c.toDataURL(); }
   function entryPreviewUrl(entry, ts, img) {
@@ -1439,6 +1576,7 @@ function markBaseEditCell(x, y) {
       const f = findEntry(o.gid);
       if (f && isMarkerEntry(f.ts, f.entry) && !state.showMarkers) continue;
       const img = f?.entry ? getImage(f.entry) : null;
+      markActiveMapImage(img);
       const r = objectDrawRect(o, f, z);
       ctx.globalAlpha = (layer.opacity ?? 1) * ((state.renderExporting || layer.name === state.activeLayer) ? 1 : 0.74);
       if (img && img.complete) { const flags = gidFlags(o.gid); drawImageWithFlip(img, r.x, r.y, r.w, r.h, flags.h, flags.v); }
@@ -1451,6 +1589,7 @@ function markBaseEditCell(x, y) {
     const f = preFound !== undefined ? preFound : findEntry(o.gid);
     if (f && isMarkerEntry(f.ts, f.entry) && !state.showMarkers) return;
     const img = f?.entry ? getImage(f.entry) : null;
+    markActiveMapImage(img);
     const r = objectDrawRect(o, f, z);
     ctx.globalAlpha = (layer.opacity ?? 1) * ((state.renderExporting || layer.name === state.activeLayer) ? 1 : 0.74);
     if (img && img.complete) { const flags = gidFlags(o.gid); drawImageWithFlip(img, r.x, r.y, r.w, r.h, flags.h, flags.v); }
@@ -1523,6 +1662,7 @@ function markBaseEditCell(x, y) {
         const f = findEntry(o.gid);
         if (f && isMarkerEntry(f.ts, f.entry) && !state.showMarkers) continue;
         const img = f?.entry ? getImage(f.entry) : null;
+        markActiveMapImage(img);
         if (!(img && img.complete)) { ctx.fillStyle = layer.name === state.activeLayer ? '#dd7ff099' : '#8f6aad55'; ctx.fillRect(x, y, w || tw, h || th); }
         ctx.strokeStyle = isSelected ? '#fff' : '#dfb5ff';
         ctx.lineWidth = isSelected ? 2 : 1;
@@ -1775,6 +1915,10 @@ function markBaseEditCell(x, y) {
     } else { hideLargeViewport(); renderMapFrame(z, false); }
   }
   function renderMapFrame(z, largeMode) {
+    activeMapImages = new Set();
+    pendingMapImages = new Set();
+    clearTimeout(mapImageFallbackTimer); mapImageFallbackTimer = 0;
+    if (!templateRenderOverride && state.map.layers.some((l) => l.type === 'tilelayer' && l.name === 'back' && l.visible !== false)) getShadowAtlasImage();
     ctx.imageSmoothingEnabled = false; if (baseCtx) baseCtx.imageSmoothingEnabled = false;
     const tw = state.map.tilewidth * z, th = state.map.tileheight * z;
     const drawW = state.map.width * tw, drawH = state.map.height * th;
@@ -2845,7 +2989,7 @@ function setSelectedObjectTreasurePool() {
     const name = String(p.object || p['//name'] || entry?.label || '').replace(/_orientation\d+$/i, '').toLowerCase();
     return modObjectImages.get(name) || '';
   }
-  function registerFiles(files) { state.imageCache.clear(); preferredFileSuffixCache.clear(); entryVariantCache = new WeakMap(); resolvedImageCache = new WeakMap(); files.forEach((f) => { const rel = normalizePath(fileRelativePath(f)); state.fileMap.set(rel, f); state.fileMap.set(normalizePath(f.name), f); }); rebuildModAssetIndex(); }
+  function registerFiles(files) { state.imageCache.clear(); invalidateFileLookupCaches(); invalidateEntryMetadataCaches(); entryVariantCache = new WeakMap(); resolvedImageCache = new WeakMap(); files.forEach((f) => { const rel = normalizePath(fileRelativePath(f)); state.fileMap.set(rel, f); state.fileMap.set(normalizePath(f.name), f); }); rebuildModAssetIndex(); }
   function relativeSourceSuffix(value) { return normalizePath(value).replace(/^(?:\.\.\/)+/, ''); }
   function findRegisteredFile(value) {
     const key = normalizePath(value), suffix = relativeSourceSuffix(value);
@@ -3128,6 +3272,7 @@ async function saveModCache(files) {
     if (permissions.some(Boolean)) await restoreResourceDirectory(false);
   }
   function resetEntryImageFields() {
+    invalidateEntryMetadataCaches();
     state.tilesets.forEach((ts) => ts.entries.forEach((e) => {
       delete e.naturalWidth; delete e.naturalHeight; delete e.previewDataUrl; delete e.originalPath; delete e.modSourcePath; delete e.builtinPreview; delete e.colorGroup; e.missingImage = false;
     }));
@@ -3847,7 +3992,7 @@ $('modPakInput').onchange = async (e) => { const files = [...(e.target.files || 
     colorableMaterials.clear(); for (const x of snap.colorable) colorableMaterials.add(x);
     modMaterialVariants.clear(); for (const [k, v] of snap.variants) modMaterialVariants.set(k, v);
     try { rebuildModAssetIndex(); } catch (_) {}
-    state.imageCache.clear(); preferredFileSuffixCache.clear();
+    state.imageCache.clear(); invalidateFileLookupCaches(); invalidateEntryMetadataCaches();
     entryVariantCache = new WeakMap(); resolvedImageCache = new WeakMap(); entryLookupCache.clear(); invalidateBaseCache(); invalidateObjectOccupancy();
     shipTilesetIsolation = null;
     try { renderAll(); } catch (_) {}
@@ -3856,7 +4001,7 @@ $('modPakInput').onchange = async (e) => { const files = [...(e.target.files || 
 
 window.DungeonDebug = { getState: () => state, getEls: () => els, getRenderDebug: () => ({ mainSmooth: ctx?.imageSmoothingEnabled, baseSmooth: baseCtx?.imageSmoothingEnabled, viewportSmooth: viewportCtx?.imageSmoothingEnabled, largeViewportTransform, viewPan: { ...state.viewPan } }), render: () => render(), objectRenderLayerForEntry, parseEntityRenderLayerValue, tileLayerGamePhase, invalidateBaseCache, importModDirectory, materialTemplateFor, templateMatchList, entryVariantCount, materialDefinitionFor, getImage, findEntry };
 
-  Object.assign(window.DungeonDebug, { objectSizeForPlacement, objectVolumeCandidates, objectSpacesAt, collisionCellsAt, materialCollisionKindFor, tileCellIsSolid, objectImagePosition, renderDungeonExportCanvas, startDungeonRenderExport, cancelDungeonRenderExportSelection, openDungeonRenderExportDialog, exportMapObject, createWireBetween, collectDungeonLights, getWireNodes: allWireNodes, getWireObjects: allWireObjects, deleteSelectedWire });
+  Object.assign(window.DungeonDebug, { objectSizeForPlacement, objectVolumeCandidates, objectSpacesAt, collisionCellsAt, materialCollisionKindFor, tileCellIsSolid, objectImagePosition, renderDungeonExportCanvas, startDungeonRenderExport, cancelDungeonRenderExportSelection, openDungeonRenderExportDialog, exportMapObject, createWireBetween, collectDungeonLights, getWireNodes: allWireNodes, getWireObjects: allWireObjects, deleteSelectedWire, clearTemplateRenderCaches: () => { templateSpriteCache.clear(); templateMatchCache = new WeakMap(); } });
   window.DungeonDebug.beginShipTilesetIsolation = beginShipTilesetIsolation;
   window.DungeonDebug.endShipTilesetIsolation = endShipTilesetIsolation;
 })();

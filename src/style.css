@@ -248,7 +248,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
   color: #c7cdd6;
 }
 .tool:hover, .icon-tool:hover, .canvas-action:hover { background: #33383f; border-color: #59616c; color: #fff; }
-.tool.active, .icon-tool.active { background: #245b89; border-color: var(--accent); color: #fff; }
+.tool.active, .icon-tool.active, .canvas-action.active { background: #245b89; border-color: var(--accent); color: #fff; }
 .canvas-toolbar-separator { width: 1px; height: 23px; margin: 0 4px; background: #3c4148; }
 
 /* Workspace */
