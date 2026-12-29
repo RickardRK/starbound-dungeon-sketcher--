@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.11'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.12'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -36,6 +36,10 @@ let templateSpriteCacheMap = null;
 let templateMatchCache = new WeakMap();
 let lastImportedMapFile = null;
 let importedModDirectorySignatures = new Set();
+function clearTemplateSpriteCache() {
+  templateSpriteCache.clear();
+  try { window.StarboundGpuTiles?.invalidateAtlas?.(); } catch (_) {}
+}
 function invalidateBaseCache(clearTemplateMatches = true) { baseCacheKey = ''; pendingBaseRegion = null; if (clearTemplateMatches) templateMatchCache = new WeakMap(); }
 function markActiveMapImage(img) {
   if (!img) return;
@@ -47,7 +51,7 @@ function markActiveMapImage(img) {
 }
 function settleMapImageLoad(img) {
   if (!activeMapImages.has(img)) { schedulePaletteRefresh(); return; }
-  templateSpriteCache.clear();
+  clearTemplateSpriteCache();
   pendingMapImages.delete(img);
   if (pendingMapImages.size) return;
   clearTimeout(mapImageFallbackTimer); mapImageFallbackTimer = 0;
@@ -95,7 +99,7 @@ function markBaseEditCell(x, y) {
   function invalidateEntryMetadataCaches() {
     materialNameCache = new WeakMap(); materialDefinitionCache = new WeakMap(); materialTemplateCache = new WeakMap();
     genericTemplateCache = new WeakMap(); markerEntryCache = new WeakMap(); surfaceEntryCache = new WeakMap();
-    templateSpriteCache.clear(); templateSpriteCacheMap = null;
+    clearTemplateSpriteCache(); templateSpriteCacheMap = null;
   }
   const materialRenderInfoCache = new WeakMap();
   function materialRenderInfoForEntry(entry) {
@@ -603,7 +607,7 @@ function markBaseEditCell(x, y) {
   }
   function drawTemplateMaterialTiles(layer, z, bounds = null) {
     const templates = window.STARBOUND_MATERIAL_TEMPLATES; if (!templates) return;
-    if (templateSpriteCacheMap !== state.map) { templateSpriteCache.clear(); templateSpriteCacheMap = state.map; }
+    if (templateSpriteCacheMap !== state.map) { clearTemplateSpriteCache(); templateSpriteCacheMap = state.map; }
     const w = layer.width || state.map.width, h = layer.height || state.map.height, data = layer.data;
     const x0 = bounds ? Math.max(0, bounds.x0) : 0, y0 = bounds ? Math.max(0, bounds.y0) : 0;
     const x1 = bounds ? Math.min(w, bounds.x1) : w, y1 = bounds ? Math.min(h, bounds.y1) : h;
@@ -632,9 +636,11 @@ function markBaseEditCell(x, y) {
     drawItems.sort((a, b) => a.zKey - b.zKey);
     const layerAlpha = (layer.opacity ?? 1) * ((state.renderExporting || templateRenderOverride || layer.name === state.activeLayer) ? 1 : 0.74);
     ctx.save(); ctx.globalAlpha = layerAlpha;
-    const snapDest = tileW >= 8, destScale = snapDest ? ctx.getTransform().a : 1, snapDestStart = (v) => snapDest ? Math.floor(v * destScale) / destScale : v, snapDestEnd = (v) => snapDest ? Math.ceil(v * destScale) / destScale : v;
+    const snapDest = tileW >= 8, destScale = snapDest ? ctx.getTransform().a : 1;
+    const snapDestStartAt = (v, scale) => snapDest ? Math.floor(v * scale) / scale : v, snapDestEndAt = (v, scale) => snapDest ? Math.ceil(v * scale) / scale : v;
     const cacheable = !window.__DUNGEON_DISABLE_TEMPLATE_SPRITE_CACHE && !templateRenderOverride && destScale === 1 && Number.isInteger(tileW) && Number.isInteger(tileH);
-    const buildTileSprite = (it, variant, alpha) => {
+    const gpuEligible = !window.__DUNGEON_DISABLE_GPU_RENDER && !templateRenderOverride && !state.renderExporting && !window.__DUNGEON_DISABLE_TEMPLATE_SPRITE_CACHE && Number.isInteger(tileW) && Number.isInteger(tileH) && ctx.canvas === viewportCanvas && largeViewportTransform && window.StarboundGpuTiles?.draw;
+    const buildTileSprite = (it, variant, alpha, spriteScale) => {
       const { template, img, hits, row } = it, records = []; let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const hit of hits) {
         const piece = template.pieces?.[hit.name]; if (!piece) continue;
@@ -643,8 +649,8 @@ function markBaseEditCell(x, y) {
         const variantLimit = variantLimitForPiece(piece, source, row), availableVariants = variantAvailabilityForPiece(piece, source, row, variantLimit);
         let pieceVariant = variant % variantLimit; if (availableVariants) pieceVariant = availableVariants[pieceVariant % availableVariants.length];
         const srcX = piece.pos[0] + piece.cs[0] * row + piece.vs[0] * pieceVariant, srcY = piece.pos[1] + piece.cs[1] * row + piece.vs[1] * pieceVariant;
-        const dx1 = snapDestStart(hit.offset[0] * sx), dx2 = snapDestEnd((hit.offset[0] + piece.size[0]) * sx);
-        const dy1 = snapDestStart(tileH - (hit.offset[1] + piece.size[1]) * sy), dy2 = snapDestEnd(tileH - hit.offset[1] * sy);
+        const dx1 = snapDestStartAt(hit.offset[0] * sx, spriteScale), dx2 = snapDestEndAt((hit.offset[0] + piece.size[0]) * sx, spriteScale);
+        const dy1 = snapDestStartAt(tileH - (hit.offset[1] + piece.size[1]) * sy, spriteScale), dy2 = snapDestEndAt(tileH - hit.offset[1] * sy, spriteScale);
         if (!(dx2 > dx1 && dy2 > dy1)) continue;
         records.push({ source, srcX, srcY, sw: piece.size[0], sh: piece.size[1], dx1, dy1, dx2, dy2 });
         minX = Math.min(minX, dx1); minY = Math.min(minY, dy1); maxX = Math.max(maxX, dx2); maxY = Math.max(maxY, dy2);
@@ -653,23 +659,48 @@ function markBaseEditCell(x, y) {
       const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.ceil(maxX - minX)); canvas.height = Math.max(1, Math.ceil(maxY - minY));
       const g = canvas.getContext('2d'); if (!g) return null; g.imageSmoothingEnabled = false; g.globalAlpha = alpha;
       for (const r of records) g.drawImage(r.source, r.srcX, r.srcY, r.sw, r.sh, r.dx1 - minX, r.dy1 - minY, r.dx2 - r.dx1, r.dy2 - r.dy1);
-      return { canvas, ox: minX, oy: minY };
+      return { canvas, ox: minX, oy: minY, tileW, tileH };
     };
+    const getTemplateSprite = (it, variant, gpuCss = false) => {
+      const { f, row } = it;
+      const cssGpu = gpuCss && destScale !== 1, spriteScale = cssGpu ? 1 : destScale;
+      const hitKey = it.hits.map((hit) => hit.name + '@' + hit.offset.join(',')).join('+');
+      const cacheKey = `${cssGpu ? 'gpu:' : ''}${f.entry.gid}|${row}|${variant}|${materialTemplateFor(f.entry)}|${tileW}x${tileH}|${layerAlpha.toFixed(4)}|${hitKey}`;
+      let sprite = templateSpriteCache.get(cacheKey);
+      if (sprite === undefined) {
+        sprite = buildTileSprite(it, variant, layerAlpha, spriteScale);
+        if (templateSpriteCache.size >= 4096) clearTemplateSpriteCache();
+        templateSpriteCache.set(cacheKey, sprite);
+      }
+      return sprite;
+    };
+    // Large-map preview only: draw the already-composited template tiles with one WebGL2 instance
+    // batch. Canvas2D remains the reference renderer and the only export path. Any unsupported
+    // tile parameter, missing image or WebGL failure drops through to the original per-piece path.
+    const gpuAllowed = gpuEligible;
+    if (gpuAllowed && drawItems.length) {
+      const instances = []; let gpuOk = true;
+      for (const it of drawItems) {
+        if (layerHueAt(layer, it.x, it.y) !== null) { gpuOk = false; break; }
+        const variant = typeof layer.variantIndexAt === 'function' ? layer.variantIndexAt(it.x, it.y, entryVariantCount(it.f.entry)) : tileVariantIndex(it.x, it.y, layer.name, entryVariantCount(it.f.entry));
+        const sprite = getTemplateSprite(it, variant, true);
+        if (!sprite) { gpuOk = false; break; }
+        instances.push({ canvas: sprite.canvas, x: it.x * tileW + sprite.ox, y: it.y * tileH + sprite.oy, w: sprite.canvas.width, h: sprite.canvas.height });
+      }
+      if (gpuOk && instances.length) {
+        const sprites = []; for (const sprite of templateSpriteCache.values()) if (sprite?.canvas && sprite.tileW === tileW && sprite.tileH === tileH) sprites.push(sprite.canvas);
+        const gpuCanvas = window.StarboundGpuTiles.draw({ instances, sprites, width: viewportCanvas.width, height: viewportCanvas.height, dpr: largeViewportTransform.a, offsetX: largeViewportTransform.e, offsetY: largeViewportTransform.f });
+        if (gpuCanvas) {
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.drawImage(gpuCanvas, 0, 0); ctx.restore();
+          ctx.restore(); return;
+        }
+      }
+    }
     for (const it of drawItems) {
       const { x, y, f, template, img, hits, row } = it;
       const variant = typeof layer.variantIndexAt === 'function' ? layer.variantIndexAt(x, y, entryVariantCount(f.entry)) : tileVariantIndex(x, y, layer.name, entryVariantCount(f.entry));
       const tileHue = layerHueAt(layer, x, y);
-      let sprite = null;
-      if (cacheable && tileHue === null) {
-        const hitKey = hits.map((hit) => hit.name + '@' + hit.offset.join(',')).join('+');
-        const cacheKey = `${f.entry.gid}|${row}|${variant}|${materialTemplateFor(f.entry)}|${tileW}x${tileH}|${layerAlpha.toFixed(4)}|${hitKey}`;
-        sprite = templateSpriteCache.get(cacheKey);
-        if (sprite === undefined) {
-          sprite = buildTileSprite(it, variant, layerAlpha);
-          if (templateSpriteCache.size >= 4096) templateSpriteCache.clear();
-          templateSpriteCache.set(cacheKey, sprite);
-        }
-      }
+      const sprite = cacheable && tileHue === null ? getTemplateSprite(it, variant) : null;
       if (sprite) {
         // The offscreen tile already contains the layer alpha and the exact snapped piece bounds.
         ctx.globalAlpha = 1; ctx.drawImage(sprite.canvas, x * tileW + sprite.ox, y * tileH + sprite.oy);
@@ -686,8 +717,8 @@ function markBaseEditCell(x, y) {
           let pieceVariant = variant % variantLimit;
           if (availableVariants) pieceVariant = availableVariants[pieceVariant % availableVariants.length];
           const srcX = piece.pos[0] + piece.cs[0] * row + piece.vs[0] * pieceVariant, srcY = piece.pos[1] + piece.cs[1] * row + piece.vs[1] * pieceVariant;
-          const dx1 = snapDestStart(x * tileW + hit.offset[0] * sx), dy1 = snapDestStart((y + 1) * tileH - (hit.offset[1] + piece.size[1]) * sy);
-          const dx2 = snapDestEnd(x * tileW + (hit.offset[0] + piece.size[0]) * sx), dy2 = snapDestEnd((y + 1) * tileH - hit.offset[1] * sy);
+          const dx1 = snapDestStartAt(x * tileW + hit.offset[0] * sx, destScale), dy1 = snapDestStartAt((y + 1) * tileH - (hit.offset[1] + piece.size[1]) * sy, destScale);
+          const dx2 = snapDestEndAt(x * tileW + (hit.offset[0] + piece.size[0]) * sx, destScale), dy2 = snapDestEndAt((y + 1) * tileH - hit.offset[1] * sy, destScale);
           ctx.drawImage(source, srcX, srcY, piece.size[0], piece.size[1], dx1, dy1, dx2 - dx1, dy2 - dy1);
         }
         ctx.filter = 'none';
@@ -878,7 +909,7 @@ function markBaseEditCell(x, y) {
   }
   function assignFirstGids(preserve = false, lockedNames = null) {
     state.tilesetsRevision = (state.tilesetsRevision || 0) + 1;
-    templateSpriteCache.clear(); templateSpriteCacheMap = null;
+    clearTemplateSpriteCache(); templateSpriteCacheMap = null;
     let gid = 1;
     const locked = lockedNames ? new Set([...lockedNames].map((x) => String(x).toLowerCase())) : null;
     const isLocked = (ts) => locked && (locked.has(normalizePath(ts.path)) || locked.has(baseName(ts.path).toLowerCase()));
@@ -4001,7 +4032,7 @@ $('modPakInput').onchange = async (e) => { const files = [...(e.target.files || 
 
 window.DungeonDebug = { getState: () => state, getEls: () => els, getRenderDebug: () => ({ mainSmooth: ctx?.imageSmoothingEnabled, baseSmooth: baseCtx?.imageSmoothingEnabled, viewportSmooth: viewportCtx?.imageSmoothingEnabled, largeViewportTransform, viewPan: { ...state.viewPan } }), render: () => render(), objectRenderLayerForEntry, parseEntityRenderLayerValue, tileLayerGamePhase, invalidateBaseCache, importModDirectory, materialTemplateFor, templateMatchList, entryVariantCount, materialDefinitionFor, getImage, findEntry };
 
-  Object.assign(window.DungeonDebug, { objectSizeForPlacement, objectVolumeCandidates, objectSpacesAt, collisionCellsAt, materialCollisionKindFor, tileCellIsSolid, objectImagePosition, renderDungeonExportCanvas, startDungeonRenderExport, cancelDungeonRenderExportSelection, openDungeonRenderExportDialog, exportMapObject, createWireBetween, collectDungeonLights, getWireNodes: allWireNodes, getWireObjects: allWireObjects, deleteSelectedWire, clearTemplateRenderCaches: () => { templateSpriteCache.clear(); templateMatchCache = new WeakMap(); } });
+  Object.assign(window.DungeonDebug, { objectSizeForPlacement, objectVolumeCandidates, objectSpacesAt, collisionCellsAt, materialCollisionKindFor, tileCellIsSolid, objectImagePosition, renderDungeonExportCanvas, startDungeonRenderExport, cancelDungeonRenderExportSelection, openDungeonRenderExportDialog, exportMapObject, createWireBetween, collectDungeonLights, getWireNodes: allWireNodes, getWireObjects: allWireObjects, deleteSelectedWire, getGpuRenderStats: () => window.StarboundGpuTiles?.stats?.() || null, clearTemplateRenderCaches: () => { clearTemplateSpriteCache(); templateMatchCache = new WeakMap(); } });
   window.DungeonDebug.beginShipTilesetIsolation = beginShipTilesetIsolation;
   window.DungeonDebug.endShipTilesetIsolation = endShipTilesetIsolation;
 })();
