@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.12'; });
+  document.querySelectorAll('.app-badge').forEach((badge) => { badge.textContent = 'Beta 0.1.13'; });
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -228,6 +228,7 @@ function markBaseEditCell(x, y) {
     get() { return this.selectedObjects[0] || null; },
     set(value) { this.selectedObjects = value ? [value] : []; }
   });
+  let dungeonCleanSignature = null;
   const BUILTIN_PREVIEWS = {
     bh_diamond: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAACDSURBVDhPzY7BEUAwEEXTixbcteKgA4W4KUIJrs5qYr7ZZzYkwc2feWMS+182/D911W1gV+X4ghj6+eRRooG2GaOSR/+yEsoMpcqvBcu0HvgifBIIXwSr3MOAXvYC7sSjgBf9+qltrBInJ2AjzkWBlwDrF8sEyRUJ9LWxb0Fix18lhB1snO1GJ2U4DAAAAABJRU5ErkJggg=='
   };
@@ -236,6 +237,27 @@ function markBaseEditCell(x, y) {
   for (const [name, info] of Object.entries(window.STARBOUND_OBJECT_LIGHTS || {})) objectLightByName.set(name.toLowerCase(), info);
   function cloneMap(map = state.map) { return JSON.parse(JSON.stringify(map)); }
   function mapSignature(map = state.map) { return JSON.stringify(map); }
+  function dungeonDocumentSignature() {
+    if (!state.map) return '';
+    return JSON.stringify({
+      map: state.map,
+      meta: {
+        mapName: els.mapName?.value ?? '',
+        dungeonName: els.dungeonName?.value ?? '',
+        anchor: els.anchorName?.value ?? '',
+        gravity: els.dungeonGravity?.value ?? '',
+        maxRadius: els.dungeonMaxRadius?.value ?? '',
+        protected: !!els.protectedMap?.checked,
+        embedTilesets: !!els.embedTilesets?.checked
+      }
+    });
+  }
+  function markDungeonClean() { dungeonCleanSignature = dungeonDocumentSignature(); }
+  function hasUnsavedDungeonChanges() { return !!state.map && dungeonCleanSignature !== null && dungeonCleanSignature !== dungeonDocumentSignature(); }
+  function confirmDungeonReplace(reason) {
+    if (!hasUnsavedDungeonChanges()) return true;
+    return window.confirm(`当前地牢还有未保存的修改。\n\n${reason}会替换当前画布并丢弃这些编辑；要保留请先点“保存工程”。\n\n继续吗？`);
+  }
   function updateHistoryButtons() {
     if (els.undoBtn) els.undoBtn.disabled = state.historyIndex <= 0;
     if (els.redoBtn) els.redoBtn.disabled = state.historyIndex < 0 || state.historyIndex >= state.history.length - 1;
@@ -245,6 +267,7 @@ function markBaseEditCell(x, y) {
     state.historyIndex = state.history.length ? 0 : -1;
     state.strokeBefore = null;
     updateHistoryButtons();
+    markDungeonClean();
   }
   function applyViewPan() {
     if (els.canvas) {
@@ -1040,7 +1063,9 @@ function markBaseEditCell(x, y) {
     img.src = URL.createObjectURL(f); state.imageCache.set(key, img); return memo(img);
   }
 
-  function resetMap() { lastImportedMapFile = null; state.mapGidRanges = []; entryLookupCache.clear();
+  function resetMap() {
+    if (!confirmDungeonReplace('新建地图')) { setStatus('已取消新建地图；当前未保存的编辑仍然保留。'); return false; }
+    lastImportedMapFile = null; state.mapGidRanges = []; entryLookupCache.clear();
     const w = Math.max(1, Number(els.width.value) || 64), h = Math.max(1, Number(els.height.value) || 40), tw = Math.max(1, Number(els.tileWidth.value) || 8), th = Math.max(1, Number(els.tileHeight.value) || 8);
     state.map = defaultMap(w, h, tw, th); state.selectedObject = null; state.inspectedTile = null; state.tileSelection = null; state.selectionMove = null; state.shiftLine = null; state.lastBrushCell = null; state.nextObjectId = 1; state.activeLayer = 'back'; state.layerSelection = ['back']; state.viewPan = { x: 0, y: 0 }; resetHistory();
     renderAll(); fitCanvas(); setStatus(`新建地图 ${w}×${h}，Tile ${tw}×${th}`);
@@ -3406,7 +3431,7 @@ async function saveModCache(files) {
     else setStatus(`Mod 目录已扫描：识别 ${modMaterialImages.size} 个材质贴图、${modObjectImages.size} 个对象贴图；已加入 Mod 分类：${matchedMaterials} 个材质、${matchedObjects} 个对象（同时保留在原有分类）。`);
     if (options.activate !== false && lastImportedMapFile) {
       const ok = typeof confirm === 'function' ? confirm('Mod 资源已导入。要重新打开当前地图以重新绑定 tileset GID 吗？\n这会丢弃当前未保存的编辑、选区和撤销记录。') : false;
-      if (ok) { setStatus('Mod 已导入，正在重新打开当前地图以重新绑定 tileset GID…'); await importMap(lastImportedMapFile); }
+      if (ok) { setStatus('Mod 已导入，正在重新打开当前地图以重新绑定 tileset GID…'); await importMap(lastImportedMapFile, { force: true }); }
       else setStatus('Mod 已导入，但没有重新打开地图。tileset GID 可能仍是旧映射；请点「打开地图」重新打开当前地图。');
     }
   }
@@ -3444,7 +3469,12 @@ async function saveModCache(files) {
     for (let i = 0; i < count; i++) data[i] = view.getUint32(i * 4, true) >>> 0;
     return data;
   }
-  async function importMap(file) {
+  async function importMap(file, options = {}) {
+    if (!file) return false;
+    if (!options.force && !confirmDungeonReplace(`打开地图“${file.name}”`)) { setStatus('已取消打开地图；当前未保存的编辑仍然保留。'); return false; }
+    return importMapUnchecked(file);
+  }
+  async function importMapUnchecked(file) {
     registerFiles([file]);
     try {
       if (file) { setStatus(`正在打开 ${file.name}…`); await new Promise((resolve) => setTimeout(resolve, 30)); }
@@ -3773,8 +3803,13 @@ async function saveModCache(files) {
   function exportMap() { requestGuidedExport('map'); }
   function exportDungeon() { requestGuidedExport('dungeon'); }
   function mapHasMarkerEntries() { const gids = new Set(); for (const ts of state.tilesets) for (const e of ts.entries) if (e.gid != null && isMarkerEntry(ts, e)) gids.add(normalizeGid(e.gid)); if (!gids.size) return false; for (const layer of state.map?.layers || []) { if (layer.type === 'tilelayer') { for (const raw of layer.data || []) if (raw && gids.has(normalizeGid(raw))) return true; } else if (layer.type === 'objectgroup') { for (const o of layer.objects || []) if (o.gid && gids.has(normalizeGid(o.gid))) return true; } } return false; }  function projectObject() { return { format: 'starbound-dungeon-sketcher', version: 1, map: state.map, tilesets: state.tilesets.map((t) => ({ path: t.path, name: t.name, kind: t.kind, firstgid: t.firstgid, json: t.json })), settings: { mapName: els.mapName.value, dungeonName: els.dungeonName.value, anchor: els.anchorName.value, gravity: els.dungeonGravity?.value, maxRadius: els.dungeonMaxRadius?.value, protected: els.protectedMap.checked, embedTilesets: els.embedTilesets.checked, showMarkers: state.showMarkers, showGrid: els.showGrid.checked, showCoords: els.showCoords.checked, showObjectBounds: !!els.showObjectBounds?.checked, showSymmetryAxes: state.showSymmetryAxes, showLightPreview: state.showLightPreview, lightPreviewTime: state.lightPreviewTime, forceFullRender: state.forceFullRender } }; }
-  function saveProject() { download('dungeon-sketcher-project.json', JSON.stringify(projectObject(), null, 2)); setStatus('工程已保存。资源图片仍按原始相对路径读取。'); }
-  async function loadProject(file) { lastImportedMapFile = null; try { const p = await readFile(file); state.map = p.map; state.mapGidRanges = []; entryLookupCache.clear(); normalizeAirLayer(state.map); state.activeLayer = state.map.layers.find((l) => l.type === 'tilelayer')?.name || state.map.layers[0]?.name || ''; state.layerSelection = [state.activeLayer]; state.inspectedTile = null; state.tileSelection = null; state.selectionMove = null; state.shiftLine = null; state.lastBrushCell = null; syncNextObjectId(); state.viewPan = { x: 0, y: 0 }; state.tilesets = (p.tilesets || []).map((t) => { const ts = parseTileset(t.json, t.path); ts.firstgid = Number(t.firstgid) || 0; return ts; }); if (p.settings) { els.mapName.value = p.settings.mapName || els.mapName.value; els.dungeonName.value = p.settings.dungeonName || els.dungeonName.value; els.anchorName.value = p.settings.anchor || els.anchorName.value; if (els.dungeonGravity && p.settings.gravity != null) els.dungeonGravity.value = p.settings.gravity; if (els.dungeonMaxRadius && p.settings.maxRadius != null) els.dungeonMaxRadius.value = p.settings.maxRadius; els.protectedMap.checked = !!p.settings.protected; els.embedTilesets.checked = !!p.settings.embedTilesets; if (p.settings.showGrid != null) els.showGrid.checked = !!p.settings.showGrid; if (p.settings.showCoords != null) els.showCoords.checked = !!p.settings.showCoords; if (p.settings.showObjectBounds != null) { state.showObjectBounds = !!p.settings.showObjectBounds; if (els.showObjectBounds) els.showObjectBounds.checked = state.showObjectBounds; } if (p.settings.showSymmetryAxes != null) { state.showSymmetryAxes = !!p.settings.showSymmetryAxes; if (els.showSymmetryAxes) els.showSymmetryAxes.checked = state.showSymmetryAxes; } } if (p.settings && typeof p.settings.showLightPreview === 'boolean') state.showLightPreview = p.settings.showLightPreview; if (p.settings && (p.settings.lightPreviewTime === 'day' || p.settings.lightPreviewTime === 'night')) state.lightPreviewTime = p.settings.lightPreviewTime; if (p.settings && typeof p.settings.forceFullRender === 'boolean') state.forceFullRender = p.settings.forceFullRender; syncLightPreviewControls(); syncInputs(); assignFirstGids(true); rebuildMapGidRangesFromMap(); if (p.settings && p.settings.showMarkers != null) { state.showMarkers = !!p.settings.showMarkers; if (els.showMarkers) els.showMarkers.checked = state.showMarkers; } else { state.showMarkers = mapHasMarkerEntries(); if (els.showMarkers) els.showMarkers.checked = state.showMarkers; } resetHistory(); renderAll(); fitCanvas(); setStatus('工程已打开。若要显示原始图片，请再次导入对应资源目录。'); } catch (e) { setStatus(`工程读取失败：${e.message}`); } }
+  function saveProject() { download('dungeon-sketcher-project.json', JSON.stringify(projectObject(), null, 2)); markDungeonClean(); setStatus('工程已保存。资源图片仍按原始相对路径读取。'); }
+  async function loadProject(file, options = {}) {
+    if (!file) return false;
+    if (!options.force && !confirmDungeonReplace(`打开工程“${file.name}”`)) { setStatus('已取消打开工程；当前未保存的编辑仍然保留。'); return false; }
+    return loadProjectUnchecked(file);
+  }
+  async function loadProjectUnchecked(file) { lastImportedMapFile = null; try { const p = await readFile(file); state.map = p.map; state.mapGidRanges = []; entryLookupCache.clear(); normalizeAirLayer(state.map); state.activeLayer = state.map.layers.find((l) => l.type === 'tilelayer')?.name || state.map.layers[0]?.name || ''; state.layerSelection = [state.activeLayer]; state.inspectedTile = null; state.tileSelection = null; state.selectionMove = null; state.shiftLine = null; state.lastBrushCell = null; syncNextObjectId(); state.viewPan = { x: 0, y: 0 }; state.tilesets = (p.tilesets || []).map((t) => { const ts = parseTileset(t.json, t.path); ts.firstgid = Number(t.firstgid) || 0; return ts; }); if (p.settings) { els.mapName.value = p.settings.mapName || els.mapName.value; els.dungeonName.value = p.settings.dungeonName || els.dungeonName.value; els.anchorName.value = p.settings.anchor || els.anchorName.value; if (els.dungeonGravity && p.settings.gravity != null) els.dungeonGravity.value = p.settings.gravity; if (els.dungeonMaxRadius && p.settings.maxRadius != null) els.dungeonMaxRadius.value = p.settings.maxRadius; els.protectedMap.checked = !!p.settings.protected; els.embedTilesets.checked = !!p.settings.embedTilesets; if (p.settings.showGrid != null) els.showGrid.checked = !!p.settings.showGrid; if (p.settings.showCoords != null) els.showCoords.checked = !!p.settings.showCoords; if (p.settings.showObjectBounds != null) { state.showObjectBounds = !!p.settings.showObjectBounds; if (els.showObjectBounds) els.showObjectBounds.checked = state.showObjectBounds; } if (p.settings.showSymmetryAxes != null) { state.showSymmetryAxes = !!p.settings.showSymmetryAxes; if (els.showSymmetryAxes) els.showSymmetryAxes.checked = state.showSymmetryAxes; } } if (p.settings && typeof p.settings.showLightPreview === 'boolean') state.showLightPreview = p.settings.showLightPreview; if (p.settings && (p.settings.lightPreviewTime === 'day' || p.settings.lightPreviewTime === 'night')) state.lightPreviewTime = p.settings.lightPreviewTime; if (p.settings && typeof p.settings.forceFullRender === 'boolean') state.forceFullRender = p.settings.forceFullRender; syncLightPreviewControls(); syncInputs(); assignFirstGids(true); rebuildMapGidRangesFromMap(); if (p.settings && p.settings.showMarkers != null) { state.showMarkers = !!p.settings.showMarkers; if (els.showMarkers) els.showMarkers.checked = state.showMarkers; } else { state.showMarkers = mapHasMarkerEntries(); if (els.showMarkers) els.showMarkers.checked = state.showMarkers; } resetHistory(); renderAll(); fitCanvas(); setStatus('工程已打开。若要显示原始图片，请再次导入对应资源目录。'); } catch (e) { setStatus(`工程读取失败：${e.message}`); } }
 
   async function loadOfficialMarkerExample(key) {
     const example = window.OFFICIAL_MARKER_EXAMPLES?.[key];
@@ -3782,7 +3817,7 @@ async function saveModCache(files) {
     if (!window.confirm(`将载入 ${example.fileName} 官方示例。当前画布会被替换，未保存的更改会丢失；要检查当前地图请先保存工程。\n\n继续吗？`)) return;
     $('markerGuideBackdrop').hidden = true;
     try {
-      await importMap(new File([JSON.stringify(example.map)], example.fileName, { type: 'application/json' }));
+      await importMap(new File([JSON.stringify(example.map)], example.fileName, { type: 'application/json' }), { force: true });
       state.paletteMode = 'markers';
       document.querySelectorAll('.palette-tab').forEach((b) => b.classList.toggle('active', b.dataset.palette === 'markers'));
       state.showMarkers = true; if (els.showMarkers) els.showMarkers.checked = true;
@@ -3792,7 +3827,7 @@ async function saveModCache(files) {
       setStatus(`已载入官方示例 ${example.fileName}。已打开标记显示；右侧图层选在 ${state.activeLayer}，可从“标记”调色板点具体标记。`);
     } catch (err) { setStatus(`载入官方示例失败：${err.message || err}`); }
   }
-  $('wireModeBtn').onclick = () => state.wireMode ? exitWireMode() : enterWireMode(); $('newMapBtn').onclick = resetMap; $('undoBtn').onclick = undo; $('redoBtn').onclick = redo; $('applyMapBtn').onclick = applyMapSize; $('importDirBtn').onclick = chooseResourceDirectory; $('importModBtn').onclick = () => $('modInput').click(); $('importTilesetsBtn').onclick = () => $('tilesetInput').click(); $('importMapBtn').onclick = () => $('mapInput').click(); $('saveProjectBtn').onclick = saveProject; $('loadProjectBtn').onclick = () => $('projectInput').click(); $('exportMapBtn').onclick = exportMap; $('exportDungeonBtn').onclick = exportDungeon; $('exportRenderBtn').onclick = startDungeonRenderExport;
+  $('wireModeBtn').onclick = () => state.wireMode ? exitWireMode() : enterWireMode(); $('newMapBtn').onclick = () => resetMap(); $('undoBtn').onclick = undo; $('redoBtn').onclick = redo; $('applyMapBtn').onclick = applyMapSize; $('importDirBtn').onclick = chooseResourceDirectory; $('importModBtn').onclick = () => $('modInput').click(); $('importTilesetsBtn').onclick = () => $('tilesetInput').click(); $('importMapBtn').onclick = () => $('mapInput').click(); $('saveProjectBtn').onclick = saveProject; $('loadProjectBtn').onclick = () => $('projectInput').click(); $('exportMapBtn').onclick = exportMap; $('exportDungeonBtn').onclick = exportDungeon; $('exportRenderBtn').onclick = startDungeonRenderExport;
   $('exportGuideCancel').onclick = cancelGuidedExport; $('exportGuideConfirm').onclick = confirmGuidedExport; $('exportGuideClose').onclick = cancelGuidedExport;
   $('exportGuideBackdrop').addEventListener('click', (event) => { if (event.target === $('exportGuideBackdrop')) cancelGuidedExport(); });
   $('markerGuideBtn').onclick = () => { $('markerGuideBackdrop').hidden = false; $('markerGuideDialog').scrollTop = 0; $('markerGuideClose').focus(); };
@@ -3808,7 +3843,7 @@ async function saveModCache(files) {
   $('modInput').onchange = async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; if (files.length) await importModDirectory(files, { save: false }); };
 $('importModPakBtn').onclick = () => $('modPakInput').click();
 $('modPakInput').onchange = async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; if (files.length) await importModPakFiles(files); };
-  $('tilesetInput').onchange = (e) => importTilesets(e.target.files); $('mapInput').onchange = (e) => importMap(e.target.files[0]); $('projectInput').onchange = (e) => loadProject(e.target.files[0]);
+  $('tilesetInput').onchange = (e) => importTilesets(e.target.files); $('mapInput').onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; importMap(f); }; $('projectInput').onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; loadProject(f); };
   const addObjectLayer = () => { setStatus('新地图默认带 back / front / objects / anchors etc / air 五层；Air 只能画在 air 层。旧地图加载时会自动把 Air 迁到 air 层。'); };
   $('addLayerBtn').onclick = addObjectLayer; $('addLayerBtnRight').onclick = addObjectLayer;
   $('fitCanvasBtn').onclick = fitCanvas;
@@ -4030,7 +4065,8 @@ $('modPakInput').onchange = async (e) => { const files = [...(e.target.files || 
     return true;
   }
 
-window.DungeonDebug = { getState: () => state, getEls: () => els, getRenderDebug: () => ({ mainSmooth: ctx?.imageSmoothingEnabled, baseSmooth: baseCtx?.imageSmoothingEnabled, viewportSmooth: viewportCtx?.imageSmoothingEnabled, largeViewportTransform, viewPan: { ...state.viewPan } }), render: () => render(), objectRenderLayerForEntry, parseEntityRenderLayerValue, tileLayerGamePhase, invalidateBaseCache, importModDirectory, materialTemplateFor, templateMatchList, entryVariantCount, materialDefinitionFor, getImage, findEntry };
+  window.addEventListener('beforeunload', (e) => { if (hasUnsavedDungeonChanges()) { e.preventDefault(); e.returnValue = ''; } });
+window.DungeonDebug = { getState: () => state, getEls: () => els, isDirty: hasUnsavedDungeonChanges, getRenderDebug: () => ({ mainSmooth: ctx?.imageSmoothingEnabled, baseSmooth: baseCtx?.imageSmoothingEnabled, viewportSmooth: viewportCtx?.imageSmoothingEnabled, largeViewportTransform, viewPan: { ...state.viewPan } }), render: () => render(), objectRenderLayerForEntry, parseEntityRenderLayerValue, tileLayerGamePhase, invalidateBaseCache, importModDirectory, materialTemplateFor, templateMatchList, entryVariantCount, materialDefinitionFor, getImage, findEntry };
 
   Object.assign(window.DungeonDebug, { objectSizeForPlacement, objectVolumeCandidates, objectSpacesAt, collisionCellsAt, materialCollisionKindFor, tileCellIsSolid, objectImagePosition, renderDungeonExportCanvas, startDungeonRenderExport, cancelDungeonRenderExportSelection, openDungeonRenderExportDialog, exportMapObject, createWireBetween, collectDungeonLights, getWireNodes: allWireNodes, getWireObjects: allWireObjects, deleteSelectedWire, getGpuRenderStats: () => window.StarboundGpuTiles?.stats?.() || null, clearTemplateRenderCaches: () => { clearTemplateSpriteCache(); templateMatchCache = new WeakMap(); } });
   window.DungeonDebug.beginShipTilesetIsolation = beginShipTilesetIsolation;
