@@ -49,13 +49,13 @@
   }
   async function ensureShipRuntimeData() {
     const jobs = [];
-    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod280'));
-    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod280'));
-    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod280'));
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod280'));
+    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod281'));
+    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod281'));
+    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod281'));
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod281'));
     await Promise.all(jobs);
     // Supplement merges into the base template table, so it must run after that table exists.
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod280');
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod281');
   }
   let sceneCanvas = null, sceneCtx = null, sceneKey = '', textureQueryKey = '', textureEpoch = 0, settleTimer = 0, lastDrawStats = null;
   let sceneFgCanvas = null, sceneFgCtx = null, sceneLayered = false;
@@ -75,6 +75,7 @@
   let structureBackground = null;
   let structureBgOriginal = null, structureBgBlank = false;
   let legacyCollisionSuspects = 0;
+  let shipCleanBaseline = null;
   const TEXTURE_MIN_SCALE = 2;
   const byId = (id) => document.getElementById(id);
 
@@ -1439,6 +1440,7 @@ function drawEntityMarkers() {
     shipRenderExportMode = false; shipRenderExportStart = null; shipRenderExportRect = null; shipRenderExportPointer = null;
     shipTileSelection = null; shipMarquee = null; shipSelectionMove = null; shipShape = null; shipStroke = null; shipClipboard = null; shipObjectClipboard = null; shipClipboardKind = null; shipPalettePlacement = false; shipPaletteSelectedObject = ''; shipGesturePointer = null; shipSelectPending = null; shipSelectedEntities = []; shipObjectPending = null; shipObjectMarquee = null; shipLastPaintPoint = null; shipShiftHeld = false; shipShiftSnap = false;
     shipEditUndo = []; shipEditRedo = []; shipEditOriginal = new Map(); shipActiveTool = 'paint'; shipLayerSelection = ['fg'];
+    shipCleanBaseline = null;
     legacyCollisionSuspects = 0; refreshLegacyCollisionUi(0);
     try { updateShipUndoButtons(); syncShipToolButtons(); updateShipEntityClipboardStatus(); } catch (_) {}
   }
@@ -2072,6 +2074,7 @@ function drawEntityMarkers() {
       const blob = new Blob([bytes], { type: 'application/octet-stream' });
       const base = (byId('shipFileLabel').textContent || 'shipworld').replace(/\.shipworld$/i, '');
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${base}.edited.shipworld`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      markShipClean(requestedLevel);
       byId('shipEditStatus').textContent = `已下载副本：${edits.length} 格${bgRes ? ` · 已删除 backgroundOverlays 字段（${bgRes.cleared} 条）` : ''}${stRes ? ` · 已清空 Structure fg${stRes.clearedFg}/bg${stRes.clearedBg}` : ''}${lvRes ? ` · ship.level ${lvRes.before}→${lvRes.level}` : ''}${ordRes ? ` · 已重排 entity sector ${ordRes.sectorsChanged} 个（${ordRes.slotsChanged} slot）` : ''} · ${fmt(bytes.length)} B · 原文件未改。`;
       setShipStatus(`已生成编辑副本 ${base}.edited.shipworld（${edits.length} 格）${bgRes ? ' · 背景字段已删除' : ''}${stRes ? ' · Structure 阻挡块已清空' : ''}${lvRes ? ` · ship.level ${lvRes.before}→${lvRes.level}` : ''}${ordRes ? ' · 同层画序已写入 entity sector' : ''} · 原文件未写回。`);
     } catch (err) { byId('shipEditStatus').textContent = `导出失败：${err.message || err}`; setShipStatus(`导出失败，原文件没有被修改。${err.message || err}`); }
@@ -2115,23 +2118,51 @@ function drawEntityMarkers() {
       setShipPlayerStatus(`已导出 .edited.player · ${r.changed.map(k => `${k} ${r.before[k]}→${r.after[k]}`).join(' · ')} · ${fmt(r.bytes.length)} B · 原角色未改。`);
     } catch (err) { setShipPlayerStatus(`导出失败：${err.message || err}`); }
   }
+  function shipPendingSignature() {
+    if (!pendingEdits.size) return '';
+    return JSON.stringify([...pendingEdits.entries()].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  }
+  function shipLevelInputValue() {
+    const raw = String(byId('shipEditLevel')?.value ?? '').trim();
+    return raw === '' ? null : Number(raw);
+  }
+  function markShipClean(exportedLevel = null) {
+    if (!ship) { shipCleanBaseline = null; return; }
+    const savedLevel = ship.metadata?.shipProps?.level;
+    const level = exportedLevel != null && Number.isFinite(Number(exportedLevel)) ? Number(exportedLevel) : (savedLevel != null ? Number(savedLevel) : null);
+    shipCleanBaseline = { pendingSig: shipPendingSignature(), bytes: shipSourceBytes, structureBgBlank: !!structureBgBlank, level };
+  }
   function hasUnsavedShipChanges() {
-    if (!ship && !currentShipFile) return pendingEdits.size > 0 || shipEditUndo.length > 0;
-    if (pendingEdits.size > 0 || shipEditUndo.length > 0 || structureBgBlank) return true;
-    const levelInput = byId('shipEditLevel'), savedLevel = ship?.metadata?.shipProps?.level;
-    if (savedLevel != null && levelInput) {
-      const raw = String(levelInput.value ?? '').trim();
-      if (raw !== '' && Number(raw) !== Number(savedLevel)) return true;
-    }
-    return false;
+    if (!ship || !shipCleanBaseline) return false;
+    if (shipPendingSignature() !== shipCleanBaseline.pendingSig) return true;
+    if (shipSourceBytes !== shipCleanBaseline.bytes) return true;
+    if (!!structureBgBlank !== !!shipCleanBaseline.structureBgBlank) return true;
+    const level = shipLevelInputValue();
+    return level !== null && shipCleanBaseline.level !== null && level !== shipCleanBaseline.level;
   }
   function shipUnsavedSummary() {
+    if (!shipCleanBaseline) return '内存修改';
+    const parts = [];
+    if (shipPendingSignature() !== shipCleanBaseline.pendingSig) parts.push(pendingEdits.size ? `当前瓦片待写回 ${fmt(pendingEdits.size)} 格` : '瓦片编辑已撤销');
+    if (shipSourceBytes !== shipCleanBaseline.bytes) parts.push('实体/结构数据');
+    if (!!structureBgBlank !== !!shipCleanBaseline.structureBgBlank) parts.push(structureBgBlank ? '原版背景 overlays 已空置' : '原版背景 overlays 已恢复');
+    const level = shipLevelInputValue();
+    if (level !== null && shipCleanBaseline.level !== null && level !== shipCleanBaseline.level) parts.push(`ship.level ${shipCleanBaseline.level}→${level}`);
+    return parts.join('、') || '内存修改';
+  }
+  function hasShipSessionChanges() {
+    if (!ship) return pendingEdits.size > 0 || shipEditUndo.length > 0;
+    if (pendingEdits.size > 0 || shipEditUndo.length > 0 || structureBgBlank) return true;
+    const level = shipLevelInputValue(), savedLevel = ship.metadata?.shipProps?.level;
+    return level !== null && savedLevel != null && level !== Number(savedLevel);
+  }
+  function shipSessionChangesSummary() {
     const parts = [];
     if (pendingEdits.size) parts.push(`瓦片 ${fmt(pendingEdits.size)} 格`);
     if (shipEditUndo.length) parts.push(`操作历史 ${shipEditUndo.length} 步`);
     if (structureBgBlank) parts.push('原版背景 overlays 已空置');
-    const levelInput = byId('shipEditLevel'), savedLevel = ship?.metadata?.shipProps?.level;
-    if (savedLevel != null && levelInput) { const raw = String(levelInput.value ?? '').trim(); if (raw !== '' && Number(raw) !== Number(savedLevel)) parts.push(`ship.level ${savedLevel}→${raw}`); }
+    const level = shipLevelInputValue(), savedLevel = ship?.metadata?.shipProps?.level;
+    if (level !== null && savedLevel != null && level !== Number(savedLevel)) parts.push(`ship.level ${savedLevel}→${level}`);
     return parts.join('、') || '内存修改';
   }
   function requestCloseShipViewer(reason = '关闭飞船编辑') {
@@ -2147,8 +2178,8 @@ function drawEntityMarkers() {
   }
   function discardPendingEdits() {
     if (editBusy) return;
-    if (!hasUnsavedShipChanges()) { byId('shipEditStatus').textContent = '没有可丢弃的改动。'; return; }
-    if (!window.confirm(`丢弃全部未导出的飞船修改（${shipUnsavedSummary()}）并重新载入原件？`)) return;
+    if (!hasShipSessionChanges()) { byId('shipEditStatus').textContent = '没有可丢弃的改动。'; return; }
+    if (!window.confirm(`丢弃全部已导出或未导出的内存修改（${shipSessionChangesSummary()}）并重新载入原件？`)) return;
     if (currentShipFile) loadShipFile(currentShipFile, { forceDiscard: true }); else location.reload();
   }
   function buildBitmap() {
@@ -3014,7 +3045,7 @@ queueShipDepNotice({ missingMaterial:(ms.missing||[]).length, conflicts:(ms.conf
       } });
       if (seq !== loadSeq) return;
       const rawEntitySource = doc._entitySource;
-      ship = doc; view.flipY = true; view.showBg = true; view.showFg = true; view.showEntities = true; view.useTextures = true; view.showObjects = true; view.showOverrides = false; view.showStructure = false; view.showStructureBg = true; view.activeLayer = 'fg'; shipLayerSelection = ['fg']; structureBgOriginal = JSON.parse(JSON.stringify((doc.metadata.centralStructure && doc.metadata.centralStructure.backgroundOverlays) || [])); structureBgBlank = false; buildCollisionOverrideMask(doc); buildEntityIndex(doc);
+      ship = doc; view.flipY = true; view.showBg = true; view.showFg = true; view.showEntities = true; view.useTextures = true; view.showObjects = true; view.showOverrides = false; view.showStructure = false; view.showStructureBg = true; view.activeLayer = 'fg'; shipLayerSelection = ['fg']; structureBgOriginal = JSON.parse(JSON.stringify((doc.metadata.centralStructure && doc.metadata.centralStructure.backgroundOverlays) || [])); structureBgBlank = false; buildCollisionOverrideMask(doc); buildEntityIndex(doc); markShipClean();
       const legacyScan = shipScanLegacyCollision(doc); refreshLegacyCollisionUi(legacyScan.count);
       const legacyNotice = legacyScan.count > 0 ? ` · ⚠ 检测到 ${fmt(legacyScan.count)} 个疑似旧版空前景 Null 碰撞残留（见右侧修复按钮）` : '';
       byId('shipFlipY').checked = view.flipY; byId('shipShowBg').checked = view.showBg; byId('shipShowFg').checked = view.showFg; byId('shipShowEntities').checked = view.showEntities; byId('shipUseTextures').checked = view.useTextures; byId('shipShowOverrides').checked = view.showOverrides; byId('shipShowObjects').checked = view.showObjects; byId('shipShowStructure').checked = view.showStructure; byId('shipShowStructureBg').checked = view.showStructureBg; shipSyncLayerButtons(); syncStructureBgBlankUi(); syncShipToolButtons();
