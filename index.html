@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Starbound Dungeon Sketcher</title>
-  <link rel="stylesheet" href="src/style.css?v=mod282" />
+  <link rel="stylesheet" href="src/style.css?v=mod285" />
 <style>
 .ship-paint-color-field{margin:6px 0 8px}
 .ship-paint-color-field .paint-color-palette{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
@@ -107,6 +107,7 @@
       <button class="primary" id="exportDungeonBtn">导出 .dungeon</button>
       <button id="exportRenderBtn" title="在当前画布上手动拖框选择区域，导出透明底渲染 PNG（只含当前可见图层，不含网格/选框等编辑器叠层）">导出渲染图</button>
       <button id="dungeonCreatureCatalogBtn" title="只读浏览原版 Monster / NPC / Vehicle / Stagehand 来源目录与已提取真实精灵">生物目录（只读）</button>
+      <button id="dungeonPanelToggleBtn" class="mobile-panel-toggle" type="button" aria-controls="dungeonRightSidebar" aria-expanded="false">显示面板</button>
     </div>
   </header>
 
@@ -234,7 +235,7 @@
   </div>
     </section>
 
-    <aside class="sidebar right">
+    <aside class="sidebar right" id="dungeonRightSidebar">
       <section class="panel right-layer-panel">
         <h2>图层</h2>
         <div id="layerButtonsRight" class="layer-buttons"></div>
@@ -534,7 +535,7 @@
     </section>
   </div>
 
-  <div id="shipOverlay" class="ship-overlay" hidden>
+  <div id="shipOverlay" class="ship-overlay" role="region" aria-label="飞船编辑器" hidden>
     <nav class="menubar ship-menubar" aria-label="飞船菜单">
       <div class="menu">
         <button class="menu-button" type="button">文件</button>
@@ -592,6 +593,7 @@
         <button id="shipEditSave" type="button" class="primary" title="把当前编辑导出为新的 .shipworld 副本，不写回原文件">导出副本 .shipworld</button>
         <button id="shipRenderExportBtn" type="button" title="在当前画布中拖框选择区域，导出透明底 PNG；只渲染当前可见的图层（不含网格/碰撞等诊断叠层）">导出渲染图</button>
         <button id="shipCreatureCatalogBtn" type="button" title="只读浏览原版 Monster / NPC / Vehicle / Stagehand 来源目录与已提取真实精灵">生物目录（只读）</button>
+        <button id="shipInspectorToggleBtn" class="mobile-panel-toggle" type="button" aria-controls="shipSide" aria-expanded="false">显示检查器</button>
         <button id="shipCloseBtn" type="button" title="有未导出修改时会先确认">关闭飞船预览</button>
       </div>
     </header>
@@ -895,7 +897,7 @@
 <script src="src/ship-material-z.js?v=mod282"></script>
 <script src="src/ship-material-catalog.js?v=mod282"></script>
 <script src="src/dungeon-gpu-tiles.js?v=mod282"></script>
-<script src="src/app.js?v=mod282"></script>
+<script src="src/app.js?v=mod285"></script>
 <script src="src/ship-object-directives.js?v=mod282"></script>
 <script src="src/ship-monster-art.js?v=mod282"></script>
 <script src="src/ship-itemdrop-art.js?v=mod282"></script>
@@ -911,7 +913,7 @@
 <script src="src/ship-object-art-live.js?v=mod282"></script>
 <script src="src/ship-material-live.js?v=mod282"></script>
  <script src="src/object-placement-constraints.js?v=mod282"></script>
- <script src="src/shipviewer.js?v=mod282"></script>
+<script src="src/shipviewer.js?v=mod285"></script>
   <script>
     (() => {
       const menus = [...document.querySelectorAll('.menu')];

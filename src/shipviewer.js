@@ -49,13 +49,13 @@
   }
   async function ensureShipRuntimeData() {
     const jobs = [];
-    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod282'));
-    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod282'));
-    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod282'));
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod282'));
+    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod285'));
+    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod285'));
+    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod285'));
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod285'));
     await Promise.all(jobs);
     // Supplement merges into the base template table, so it must run after that table exists.
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod282');
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod285');
   }
   let sceneCanvas = null, sceneCtx = null, sceneKey = '', textureQueryKey = '', textureEpoch = 0, settleTimer = 0, lastDrawStats = null;
   let sceneFgCanvas = null, sceneFgCtx = null, sceneLayered = false;
@@ -95,6 +95,24 @@
   function cssColor(id) { const c = colorForId(id); return c ? `rgb(${c.r},${c.g},${c.b})` : 'transparent'; }
 
   function isOpen() { return !overlay.hidden; }
+  const dungeonBackgroundSelectors = ['body > .menubar', 'body > .topbar', 'body > .layout', 'body > .statusbar'];
+  function setDungeonBackgroundIsolation(active) {
+    for (const selector of dungeonBackgroundSelectors) for (const el of document.querySelectorAll(selector)) {
+      if (active) { el.setAttribute('aria-hidden', 'true'); el.setAttribute('inert', ''); }
+      else { el.removeAttribute('aria-hidden'); el.removeAttribute('inert'); }
+    }
+  }
+  function setShipInspectorOpen(open) {
+    const next = !!open;
+    document.body.classList.toggle('ship-side-open', next);
+    const inspector = byId('shipSide');
+    if (inspector) {
+      if (window.matchMedia('(max-width: 800px)').matches && !next) inspector.setAttribute('inert', '');
+      else inspector.removeAttribute('inert');
+    }
+    const button = byId('shipInspectorToggleBtn');
+    if (button) { button.setAttribute('aria-expanded', String(next)); button.textContent = next ? '隐藏检查器' : '显示检查器'; }
+  }
   function setShipStatus(text) { byId('shipStatus').textContent = text; }
   function setEmpty(title, text, showChoose) {
     byId('shipEmpty').hidden = false; byId('shipEmptyTitle').textContent = title; byId('shipEmptyText').textContent = text;
@@ -3034,7 +3052,7 @@ queueShipDepNotice({ missingMaterial:(ms.missing||[]).length, conflicts:(ms.conf
     // Load them on first ship open to keep dungeon startup lean; failure must not block parsing.
     try { await ensureShipRuntimeData(); } catch (e) { console.warn('Ship runtime data lazy load failed', e); }
     currentShipFile = file; selectedCell = null; pendingEdits.clear(); shipSourceBytes = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = false; shipSha = ''; pickedEntity = null; pickCandidates = []; resetShipEditSession();
-    const seq = ++loadSeq; cancelInteraction(); cancelSceneJob(); sceneKey = ''; structureBackground = null; structureBgOriginal = null; structureBgBlank = false; overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open');
+    const seq = ++loadSeq; cancelInteraction(); cancelSceneJob(); sceneKey = ''; structureBackground = null; structureBgOriginal = null; structureBgBlank = false; overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open'); window.DungeonUI?.setRightPanelOpen?.(false); setDungeonBackgroundIsolation(true); setShipInspectorOpen(false);
     textureCache = new Map(); texturePending = new Set(); textureWantedNames = new Set(); objectArtImages = new Map(); objectArtPending = new Set();
     byId('shipFileLabel').textContent = file.name; setBusy(true);
     ship = null; bitmap = null; hover = null; drag = null; resetInfo();
@@ -3096,7 +3114,7 @@ async function openShipView() {
     if (isOpen()) return;
     if (window.DungeonDebug && DungeonDebug.beginShipTilesetIsolation) DungeonDebug.beginShipTilesetIsolation();
     loadSeq++; cancelInteraction(); cancelSceneJob(); sceneKey = '';
-    overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open');
+    overlay.hidden = false; window.__shipViewerOpen = true; document.body.classList.add('ship-view-open'); window.DungeonUI?.setRightPanelOpen?.(false); setDungeonBackgroundIsolation(true); setShipInspectorOpen(false);
     ship = null; bitmap = null; hover = null; drag = null; selectedCell = null; pickedEntity = null; pickCandidates = []; pendingEdits.clear(); shipSourceBytes = null; currentShipFile = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = true; shipSha = ''; resetShipEditSession();
     setBusy(false); resetInfo(); updateEditSelection();
     byId('shipFileLabel').textContent = '未选择 .shipworld';
@@ -3108,7 +3126,7 @@ async function openShipView() {
   function closeShipViewer() {
     if (!isOpen()) return; loadSeq++;
     if (window.DungeonDebug && DungeonDebug.endShipTilesetIsolation) DungeonDebug.endShipTilesetIsolation();
-    if (window.ShipWorldTextures && ShipWorldTextures.invalidateMaterialPreviewLookup) ShipWorldTextures.invalidateMaterialPreviewLookup(); cancelInteraction(); cancelSceneJob(); sceneKey = ''; overlay.hidden = true; window.__shipViewerOpen = false; document.body.classList.remove('ship-view-open'); spaceDown = false; canvas.style.cursor = '';
+    if (window.ShipWorldTextures && ShipWorldTextures.invalidateMaterialPreviewLookup) ShipWorldTextures.invalidateMaterialPreviewLookup(); cancelInteraction(); cancelSceneJob(); sceneKey = ''; overlay.hidden = true; window.__shipViewerOpen = false; document.body.classList.remove('ship-view-open'); setDungeonBackgroundIsolation(false); setShipInspectorOpen(false); spaceDown = false; canvas.style.cursor = '';
     ship = null; bitmap = null; hover = null; drag = null; selectedCell = null; pickedEntity = null; pickCandidates = []; pendingEdits.clear(); shipSourceBytes = null; currentShipFile = null; editBusy = false; autoArtBindings = null; autoArtStats = null; staticArtAllowed = true; shipSha = ''; resetShipEditSession(); setBusy(false); updateEditSelection();
     setShipStatus('P1 副本编辑：原文件只读；改动只在内存，导出为新的 .shipworld 副本。');
   }
@@ -3125,6 +3143,9 @@ async function openShipView() {
   const shipLogBtn = byId('shipLogBtn'); if (shipLogBtn) shipLogBtn.onclick = () => { const lb = byId('logMenuBtn'); if (lb) lb.click(); };
   const shipHelpShortcuts = byId('shipHelpShortcuts'); if (shipHelpShortcuts) shipHelpShortcuts.onclick = () => { setShipStatus('快捷键：B画笔 E橡皮 V选择 L直线 R矩形 F填充 I取色 Q检查 / Ctrl+Z撤销 Ctrl+Y重做 / Ctrl+C复制 Ctrl+V粘贴 Ctrl+A全选 Delete清除选区 / 瓦片复制后 X水平翻转 Y垂直翻转 / Ctrl+滚轮缩放 / 空格+左键或中键平移 / Esc取消当前选择或操作；有未导出修改时不会直接关闭。'); };
   const shipOpenAnotherBtn = byId('shipOpenAnotherBtn'); if (shipOpenAnotherBtn) shipOpenAnotherBtn.onclick = openPicker;
+  const shipInspectorToggleBtn = byId('shipInspectorToggleBtn'); if (shipInspectorToggleBtn) shipInspectorToggleBtn.onclick = () => setShipInspectorOpen(!document.body.classList.contains('ship-side-open'));
+  setShipInspectorOpen(false);
+  window.addEventListener('resize', () => setShipInspectorOpen(document.body.classList.contains('ship-side-open')));
   const shipMenuSelectTool = byId('shipMenuSelectTool'); if (shipMenuSelectTool) shipMenuSelectTool.onclick = () => setShipTool('select');
   for (const b of document.querySelectorAll('.ship-menubar [data-target]')) b.onclick = () => { const el = byId(b.dataset.target); if (el) el.click(); };
   byId('shipCloseBtn').onclick = () => requestCloseShipViewer('关闭飞船编辑');
@@ -3328,6 +3349,7 @@ async function openShipView() {
         else if (k === 'delete' || k === 'backspace') { e.preventDefault(); if (shipTileSelection) shipDeleteTileSelection(); else if (pickedEntity) shipDeletePickedEntity(); }
         else if (k === 'escape') {
           e.preventDefault();
+          if (document.body.classList.contains('ship-side-open')) { setShipInspectorOpen(false); byId('shipInspectorToggleBtn')?.focus(); e.stopImmediatePropagation(); return; }
           const hadInteraction = !!(shipPalettePlacement || shipTileSelection || shipMarquee || shipShape || shipSelectionMove || shipSelectPending || shipObjectPending || shipObjectMarquee || pickedEntity || pickCandidates.length || shipSelectedEntities.length);
           shipPalettePlacement = false; shipTileSelection = null; shipMarquee = null; shipShape = null; shipSelectionMove = null; shipSelectPending = null; shipObjectPending = null; shipObjectMarquee = null; pickedEntity = null; pickCandidates = []; shipSelectedEntities = []; updateShipPickInfo(); refreshShipOrderPicker(); scheduleDraw();
           if (hadInteraction) { setShipStatus('已取消当前选择/操作；未导出的存档修改仍然保留。'); e.stopImmediatePropagation(); return; }

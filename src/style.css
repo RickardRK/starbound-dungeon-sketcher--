@@ -132,6 +132,7 @@ button.link { border-color: transparent; background: transparent; }
 .toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
 .toolbar button { padding: 4px 8px; font-size: 11px; }
 .toolbar-sep { width: 1px; height: 20px; margin: 0 3px; background: #41464e; }
+.mobile-panel-toggle { display: none; }
 
 /* Work area */
 .layout {
@@ -392,8 +393,35 @@ body.pan-mode .statusbar { color: #a7d9ff; }
   .palette { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 210px minmax(0, 1fr); }
-  .sidebar.right { display: none; }
+  .layout { grid-template-columns: 210px minmax(0, 1fr); position: relative; }
+  .layout > .sidebar.right {
+    display: block;
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(320px, calc(100vw - 32px));
+    transform: translateX(105%);
+    transition: transform .18s ease;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, .42);
+  }
+  body.right-panel-open .layout > .sidebar.right { transform: translateX(0); }
+  .mobile-panel-toggle { display: inline-flex; }
+  .ship-main { position: relative; }
+  .ship-main > .ship-side.sidebar.right {
+    display: block;
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(320px, calc(100vw - 32px));
+    transform: translateX(105%);
+    transition: transform .18s ease;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, .42);
+  }
+  body.ship-side-open .ship-main > .ship-side.sidebar.right { transform: translateX(0); }
   .window-title { display: none; }
 }
 
@@ -676,3 +704,8 @@ body.ship-view-open > .menubar { opacity: 0; pointer-events: none; }
 .ship-dep-toast { position: fixed; right: 18px; bottom: 24px; z-index: 1800; display: flex; align-items: center; gap: 8px; max-width: 720px; padding: 8px 10px; border: 1px solid #8b6d3f; border-radius: 4px; background: #3c2f1e; color: #ffe2b4; box-shadow: 0 8px 24px #000a; font-size: 12px; }
 .ship-dep-toast[hidden] { display: none !important; }
 .ship-dep-toast-close { padding: 1px 6px; }
+
+/* The ship inspector is an overlay drawer on narrow screens; don't reserve its old grid column. */
+@media (max-width: 800px) {
+  .ship-main { grid-template-columns: 220px minmax(0, 1fr); }
+}

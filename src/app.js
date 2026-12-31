@@ -3828,6 +3828,31 @@ async function saveModCache(files) {
     } catch (err) { setStatus(`载入官方示例失败：${err.message || err}`); }
   }
   $('wireModeBtn').onclick = () => state.wireMode ? exitWireMode() : enterWireMode(); $('newMapBtn').onclick = () => resetMap(); $('undoBtn').onclick = undo; $('redoBtn').onclick = redo; $('applyMapBtn').onclick = applyMapSize; $('importDirBtn').onclick = chooseResourceDirectory; $('importModBtn').onclick = () => $('modInput').click(); $('importTilesetsBtn').onclick = () => $('tilesetInput').click(); $('importMapBtn').onclick = () => $('mapInput').click(); $('saveProjectBtn').onclick = saveProject; $('loadProjectBtn').onclick = () => $('projectInput').click(); $('exportMapBtn').onclick = exportMap; $('exportDungeonBtn').onclick = exportDungeon; $('exportRenderBtn').onclick = startDungeonRenderExport;
+  const dungeonPanelToggleBtn = $('dungeonPanelToggleBtn');
+  const dungeonRightSidebar = $('dungeonRightSidebar');
+  const syncDungeonPanelInert = (open) => {
+    if (!dungeonRightSidebar) return;
+    if (window.matchMedia('(max-width: 800px)').matches && !open) dungeonRightSidebar.setAttribute('inert', '');
+    else dungeonRightSidebar.removeAttribute('inert');
+  };
+  const setDungeonPanelOpen = (open) => {
+    const next = !!open;
+    document.body.classList.toggle('right-panel-open', next);
+    syncDungeonPanelInert(next);
+    if (dungeonPanelToggleBtn) {
+      dungeonPanelToggleBtn.setAttribute('aria-expanded', String(next));
+      dungeonPanelToggleBtn.textContent = next ? '隐藏面板' : '显示面板';
+    }
+  };
+  if (dungeonPanelToggleBtn) dungeonPanelToggleBtn.onclick = () => setDungeonPanelOpen(!document.body.classList.contains('right-panel-open'));
+  window.DungeonUI = { setRightPanelOpen: setDungeonPanelOpen };
+  setDungeonPanelOpen(false);
+  window.addEventListener('resize', () => syncDungeonPanelInert(document.body.classList.contains('right-panel-open')));
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !document.body.classList.contains('right-panel-open')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    setDungeonPanelOpen(false); dungeonPanelToggleBtn?.focus();
+  });
   $('exportGuideCancel').onclick = cancelGuidedExport; $('exportGuideConfirm').onclick = confirmGuidedExport; $('exportGuideClose').onclick = cancelGuidedExport;
   $('exportGuideBackdrop').addEventListener('click', (event) => { if (event.target === $('exportGuideBackdrop')) cancelGuidedExport(); });
   $('markerGuideBtn').onclick = () => { $('markerGuideBackdrop').hidden = false; $('markerGuideDialog').scrollTop = 0; $('markerGuideClose').focus(); };
