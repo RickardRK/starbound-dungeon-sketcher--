@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Starbound Dungeon Sketcher</title>
-  <link rel="stylesheet" href="src/style.css?v=mod281" />
+  <link rel="stylesheet" href="src/style.css?v=mod282" />
 <style>
 .ship-paint-color-field{margin:6px 0 8px}
 .ship-paint-color-field .paint-color-palette{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
@@ -611,7 +611,7 @@
         
         <section class="panel ship-left-section">
           <h2>工具选项</h2>
-          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层单击或拖框多选（Shift 加选、Ctrl 减选）。<b>Shift+单击图层面板的前景或背景可同时多选两层</b>，框选、拖动移动、复制、粘贴、删除会一起处理所有已选瓦片层；普通单击只选一层。工具条上有复制选区／粘贴／全选／删除选区按钮，也可用 Ctrl+C / Ctrl+V / Ctrl+A / Delete。空格+左键或中键拖动平移。</p>
+          <p class="ship-mini">画布上方是 dungeon 同款工具条：<b>B</b> 画笔、<b>E</b> 橡皮、<b>V</b> 选择、<b>L</b> 直线、<b>R</b> 矩形、<b>F</b> 填充、<b>I</b> 取色、<b>Q</b> 检查。选择工具在 前景/背景 层拖框选区；在 物体/实体 层单击或拖框多选（Shift 加选、Ctrl 减选）。<b>Shift+单击图层面板的前景或背景可同时多选两层</b>，也可点图层标题旁的<b>选择全部</b>一次选中或取消前景+背景；框选、拖动移动、复制、粘贴、删除会一起处理所有已选瓦片层；普通单击只选一层。工具条上有复制选区／粘贴／全选／删除选区按钮，也可用 Ctrl+C / Ctrl+V / Ctrl+A / Delete。空格+左键或中键拖动平移。</p>
           <input id="shipEditMode" type="checkbox" hidden />
           <input id="shipEntityPickMode" type="checkbox" hidden />
         <div id="shipPaintColorField" class="symmetry-field ship-paint-color-field">
@@ -707,7 +707,7 @@
       </div>
       <aside class="ship-side sidebar right" id="shipSide">
 <section class="ship-card panel ship-layers-card">
-<h3>图层</h3>
+<h3>图层 <button type="button" id="shipLayerSelectAll" class="ship-layer-select-all" aria-pressed="false" title="同时选中/取消前景和背景瓦片层（等同于 Shift+单击两层）。Ctrl+A 仍是全选当前选中层的瓦片格。">选择全部</button></h3>
 <div class="layer-buttons ship-layers">
 <div class="layer-row ship-layer-row has-aux" id="shipStructureBgRow"><button type="button" class="layer-select ship-layer-select" data-layer="structureBg">原版背景 <span class="ship-layer-key">overlays</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowStructureBg" type="checkbox" checked /> 显示</label><button type="button" class="layer-aux" id="shipStructureBgBlankBtn" title="空置：导出时删除 centralStructure.backgroundOverlays；恢复：写回加载时原版 overlays">空置</button></div>
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="bg" title="单击只选背景；Shift+单击可多选/取消前景+背景">背景 <span class="ship-layer-key">back</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowBg" type="checkbox" checked /> 显示</label></div>
@@ -716,7 +716,7 @@
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="objects">物体 <span class="ship-layer-key">objects</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowObjects" type="checkbox" checked /> 显示</label></div>
 <div class="layer-row"><button type="button" class="layer-select ship-layer-select" data-layer="entities">实体 <span class="ship-layer-key">entities</span></button><label class="layer-switch ship-layer-toggle"><input id="shipShowEntities" type="checkbox" checked /> 显示</label></div>
 </div>
-<div class="ship-mini">点击层名设为 active（蓝色）。fg/bg → 瓦片工具/选区；objects/entities → 选择工具点选对象。结构层 active 且显示时，用画笔/橡皮点击 Structure 格会清为空气。</div>
+<div class="ship-mini">点击层名设为 active（蓝色）。fg/bg → 瓦片工具/选区；“选择全部”可一次选中或取消前景+背景。objects/entities → 选择工具点选对象。结构层 active 且显示时，用画笔/橡皮点击 Structure 格会清为空气。</div>
 </section>
         <section class="ship-card panel palette-panel ship-palette-panel" id="shipPalettePanel">
           <h2>资源调色板</h2>
@@ -863,55 +863,55 @@
 <input id="shipModPakInput" type="file" accept=".pak" multiple hidden />
 <input id="shipModDirInput" type="file" webkitdirectory multiple hidden />
 
-  <script src="src/material-defs.js?v=mod281"></script>
-  <script src="src/material-templates.js?v=mod281"></script>
-<script src="src/object-volumes.js?v=mod281"></script>
-<script src="src/object-lights.js?v=mod281"></script>
-<script src="src/object-light-profiles.js?v=mod281"></script>
-<script src="src/render-lighting.js?v=mod281"></script>
-  <script src="src/render-export.js?v=mod281"></script>
-  <script src="src/starbound-json.js?v=mod281"></script>
-  <script src="src/ship-lighting-projector.js?v=mod281"></script>
- <script src="src/ship-entity-model.js?v=mod281"></script>
- <script src="src/creature-animation.js?v=mod281"></script>
- <script src="src/creature-structured-fields.js?v=mod281"></script>
- <script src="src/creature-template-builder.js?v=mod281"></script>
- <script src="src/vanilla-creature-catalog.js?v=mod281"></script>
- <script src="src/vanilla-monster-static-sprites.js?v=mod281"></script>
- <script src="src/creature-catalog-query.js?v=mod281"></script>
- <script src="src/creature-catalog-ui.js?v=mod281"></script>
-<script src="src/object-containers.js?v=mod281"></script>
-<script src="src/treasure-pools.js?v=mod281"></script>
-<script src="src/official-marker-examples.js?v=mod281"></script>
-<script src="src/object-wires.js?v=mod281"></script>
-<script src="src/builtin-resources.js?v=mod281"></script>
- <script src="src/builtin-material-sources.js?v=mod281"></script>
-<script src="src/object-render-layers.js?v=mod281"></script>
-<script src="src/ship-material-ids.js?v=mod281"></script>
-<script src="src/ship-material-colors.js?v=mod281"></script>
-<script src="src/shipworld.js?v=mod281"></script>
-<script src="src/shipworld-writer.js?v=mod281"></script>
-<script src="src/shipworld-edit.js?v=mod281"></script>
-<script src="src/ship-material-z.js?v=mod281"></script>
-<script src="src/ship-material-catalog.js?v=mod281"></script>
-<script src="src/dungeon-gpu-tiles.js?v=mod281"></script>
-<script src="src/app.js?v=mod281"></script>
-<script src="src/ship-object-directives.js?v=mod281"></script>
-<script src="src/ship-monster-art.js?v=mod281"></script>
-<script src="src/ship-itemdrop-art.js?v=mod281"></script>
-<script src="src/ship-custom-art.js?v=mod281"></script>
-<script src="src/ship-recipe-art.js?v=mod281"></script>
-<script src="src/ship-mod-hints.js?v=mod281"></script>
-<script src="src/ship-object-mod-owners.js?v=mod281"></script>
-<script src="src/ship-material-mod-owners.js?v=mod281"></script>
-<script src="src/ship-image-directives.js?v=mod281"></script>
-<script src="src/ship-mod-assets.js?v=mod281"></script>
-<script src="src/ship-auto-art.js?v=mod281"></script>
-<script src="src/ship-object-name-hints.js?v=mod281"></script>
-<script src="src/ship-object-art-live.js?v=mod281"></script>
-<script src="src/ship-material-live.js?v=mod281"></script>
- <script src="src/object-placement-constraints.js?v=mod281"></script>
- <script src="src/shipviewer.js?v=mod281"></script>
+  <script src="src/material-defs.js?v=mod282"></script>
+  <script src="src/material-templates.js?v=mod282"></script>
+<script src="src/object-volumes.js?v=mod282"></script>
+<script src="src/object-lights.js?v=mod282"></script>
+<script src="src/object-light-profiles.js?v=mod282"></script>
+<script src="src/render-lighting.js?v=mod282"></script>
+  <script src="src/render-export.js?v=mod282"></script>
+  <script src="src/starbound-json.js?v=mod282"></script>
+  <script src="src/ship-lighting-projector.js?v=mod282"></script>
+ <script src="src/ship-entity-model.js?v=mod282"></script>
+ <script src="src/creature-animation.js?v=mod282"></script>
+ <script src="src/creature-structured-fields.js?v=mod282"></script>
+ <script src="src/creature-template-builder.js?v=mod282"></script>
+ <script src="src/vanilla-creature-catalog.js?v=mod282"></script>
+ <script src="src/vanilla-monster-static-sprites.js?v=mod282"></script>
+ <script src="src/creature-catalog-query.js?v=mod282"></script>
+ <script src="src/creature-catalog-ui.js?v=mod282"></script>
+<script src="src/object-containers.js?v=mod282"></script>
+<script src="src/treasure-pools.js?v=mod282"></script>
+<script src="src/official-marker-examples.js?v=mod282"></script>
+<script src="src/object-wires.js?v=mod282"></script>
+<script src="src/builtin-resources.js?v=mod282"></script>
+ <script src="src/builtin-material-sources.js?v=mod282"></script>
+<script src="src/object-render-layers.js?v=mod282"></script>
+<script src="src/ship-material-ids.js?v=mod282"></script>
+<script src="src/ship-material-colors.js?v=mod282"></script>
+<script src="src/shipworld.js?v=mod282"></script>
+<script src="src/shipworld-writer.js?v=mod282"></script>
+<script src="src/shipworld-edit.js?v=mod282"></script>
+<script src="src/ship-material-z.js?v=mod282"></script>
+<script src="src/ship-material-catalog.js?v=mod282"></script>
+<script src="src/dungeon-gpu-tiles.js?v=mod282"></script>
+<script src="src/app.js?v=mod282"></script>
+<script src="src/ship-object-directives.js?v=mod282"></script>
+<script src="src/ship-monster-art.js?v=mod282"></script>
+<script src="src/ship-itemdrop-art.js?v=mod282"></script>
+<script src="src/ship-custom-art.js?v=mod282"></script>
+<script src="src/ship-recipe-art.js?v=mod282"></script>
+<script src="src/ship-mod-hints.js?v=mod282"></script>
+<script src="src/ship-object-mod-owners.js?v=mod282"></script>
+<script src="src/ship-material-mod-owners.js?v=mod282"></script>
+<script src="src/ship-image-directives.js?v=mod282"></script>
+<script src="src/ship-mod-assets.js?v=mod282"></script>
+<script src="src/ship-auto-art.js?v=mod282"></script>
+<script src="src/ship-object-name-hints.js?v=mod282"></script>
+<script src="src/ship-object-art-live.js?v=mod282"></script>
+<script src="src/ship-material-live.js?v=mod282"></script>
+ <script src="src/object-placement-constraints.js?v=mod282"></script>
+ <script src="src/shipviewer.js?v=mod282"></script>
   <script>
     (() => {
       const menus = [...document.querySelectorAll('.menu')];

@@ -106,6 +106,30 @@ try {
   })()`);
   check('ship copy: copied furniture keeps its original orientationIndex when legal, even when direction-first placement would choose another', !copyFurniture.missing && copyFurniture.copied && copyFurniture.ok && copyFurniture.normalOi === 1 && copyFurniture.preferredOi === 2 && copyFurniture.preferredPreserved && copyFurniture.sourceOi === 2 && copyFurniture.addedOi === 2 && copyFurniture.addedDir === copyFurniture.sourceDir, JSON.stringify(copyFurniture));
   check('ship copy: copied furniture keeps its raw parameters and undo removes the clone', copyFurniture.parametersSame && copyFurniture.sourceParamCount > 0 && copyFurniture.countAfter === copyFurniture.count0 + 1 && copyFurniture.countAfterUndo === copyFurniture.count0, JSON.stringify(copyFurniture));
+
+  const layerAll = await ev(`(()=>{
+    const D=ShipViewer._debug;
+    const fgBtn=document.querySelector('.ship-layer-select[data-layer="fg"]');
+    const bgBtn=document.querySelector('.ship-layer-select[data-layer="bg"]');
+    const objBtn=document.querySelector('.ship-layer-select[data-layer="objects"]');
+    const btn=document.getElementById('shipLayerSelectAll');
+    if(!btn)return{missing:true};
+    const state=()=>({layers:D.getSelectedTileLayersForTest(),active:D.getView().activeLayer,text:btn.textContent.trim(),pressed:btn.getAttribute('aria-pressed')});
+    fgBtn.click();
+    const fgOnly=state();
+    btn.click();
+    const both={...state(),fgSelected:fgBtn.classList.contains('selected'),bgSelected:bgBtn.classList.contains('selected')};
+    btn.click();
+    const single=state();
+    objBtn.click();
+    const objectOnly=state();
+    btn.click();
+    const fromObjects=state();
+    fgBtn.click();
+    return{fgOnly,both,single,objectOnly,fromObjects};
+  })()`);
+  check('ship layers: Select All selects both fg+bg, toggles back to the active layer, and keeps its state in sync', !layerAll.missing && layerAll.fgOnly.layers.join('+') === 'fg' && layerAll.fgOnly.text === '选择全部' && layerAll.fgOnly.pressed === 'false' && layerAll.both.layers.join('+') === 'fg+bg' && layerAll.both.active === 'fg' && layerAll.both.text === '取消全选' && layerAll.both.pressed === 'true' && layerAll.both.fgSelected && layerAll.both.bgSelected && layerAll.single.layers.join('+') === 'fg' && layerAll.single.active === 'fg' && layerAll.single.text === '选择全部' && layerAll.single.pressed === 'false', JSON.stringify(layerAll));
+  check('ship layers: Select All from a non-tile layer switches back to a tile layer before selecting fg+bg', !layerAll.missing && layerAll.objectOnly.layers.length === 0 && layerAll.objectOnly.active === 'objects' && layerAll.fromObjects.layers.join('+') === 'fg+bg' && layerAll.fromObjects.active === 'fg', JSON.stringify(layerAll));
 } catch (e) { console.error('TEST ERROR', e?.stack || e); exitCode = 1; }
 finally {
   try { if (ws) ws.close(); } catch {}

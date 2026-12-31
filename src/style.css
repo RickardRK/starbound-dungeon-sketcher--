@@ -612,6 +612,10 @@ body.render-export-mode #mapCanvas { cursor: crosshair; }
 
 /* ship layer panel (dungeon layer-row look) */
 .ship-layers-card { padding-bottom: 7px; }
+.ship-layers-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ship-layer-select-all { height: 20px; padding: 0 7px; border: 1px solid #3f4c5b; border-radius: 3px; background: #242e39; color: #c4d7ea; font-size: 10px; cursor: pointer; }
+.ship-layer-select-all:hover { background: #2f3d4d; }
+.ship-layer-select-all[aria-pressed="true"] { background: #255c8a; border-color: #4c8abd; color: #fff; }
 .ship-layers .layer-row { grid-template-columns: minmax(0,1fr) 58px; }
 .ship-layers .layer-select { font-size: 11px; padding: 3px 6px; border-color: #343a43; background: #25292e; }
 .ship-layers .layer-switch { display: flex; align-items: center; justify-content: center; gap: 3px; width: 58px; height: 24px; cursor: pointer; font-size: 11px; }

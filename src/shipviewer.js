@@ -49,13 +49,13 @@
   }
   async function ensureShipRuntimeData() {
     const jobs = [];
-    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod281'));
-    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod281'));
-    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod281'));
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod281'));
+    if (!window.SHIP_VANILLA_SHIP_IMAGES) jobs.push(loadShipExternalScript('src/ship-vanilla-ship-images.js?v=mod282'));
+    if (!window.STARBOUND_VANILLA_ASSET_PATHS) jobs.push(loadShipExternalScript('src/ship-vanilla-assets.js?v=mod282'));
+    if (!window.STARBOUND_SHIP_OBJECT_ART) jobs.push(loadShipExternalScript('src/ship-object-art.js?v=mod282'));
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES) jobs.push(loadShipExternalScript('src/ship-object-templates.js?v=mod282'));
     await Promise.all(jobs);
     // Supplement merges into the base template table, so it must run after that table exists.
-    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod281');
+    if (!window.STARBOUND_SHIP_OBJECT_TEMPLATES?.apexsecuritycamera) await loadShipExternalScript('src/ship-object-template-supplement.js?v=mod282');
   }
   let sceneCanvas = null, sceneCtx = null, sceneKey = '', textureQueryKey = '', textureEpoch = 0, settleTimer = 0, lastDrawStats = null;
   let sceneFgCanvas = null, sceneFgCtx = null, sceneLayered = false;
@@ -1489,6 +1489,12 @@ function drawEntityMarkers() {
     for (const b of document.querySelectorAll('.ship-layer-select')) {
       b.classList.toggle('active', b.dataset.layer === view.activeLayer);
       b.classList.toggle('selected', shipLayerSelection.includes(b.dataset.layer));
+    }
+    const selectAll = byId('shipLayerSelectAll');
+    if (selectAll) {
+      const all = shipLayerSelection.includes('fg') && shipLayerSelection.includes('bg');
+      selectAll.textContent = all ? '取消全选' : '选择全部';
+      selectAll.setAttribute('aria-pressed', String(all));
     }
   }
   function shipSymmetryPoints(c) {
@@ -3153,7 +3159,26 @@ async function openShipView() {
     shipSyncLayerButtons(); syncShipToolButtons(); renderShipPalette(); scheduleDraw();
     setShipStatus(`选中瓦片层 (${names.length})：${names.join(' + ')} · 主层 ${view.activeLayer}；Shift+单击可继续加选/减选`);
   }
+  function toggleAllShipTileLayers() {
+    if (!ship) { setShipStatus('先载入 .shipworld 再选择图层。'); return false; }
+    const names = shipSelectedTileLayerNames();
+    const all = names.includes('fg') && names.includes('bg');
+    if (all) {
+      const keep = (view.activeLayer === 'fg' || view.activeLayer === 'bg') ? view.activeLayer : (names[0] || 'fg');
+      view.activeLayer = keep; shipLayerSelection = [keep];
+      if (shipTileSelection) shipSetTileSelectionMask(shipTileSelection.mask, shipLayerSelection);
+      setShipStatus(`已取消全选瓦片层，仅保留 ${keep} 为活动层。`);
+    } else {
+      if (view.activeLayer !== 'fg' && view.activeLayer !== 'bg') setShipActiveLayer('fg');
+      shipLayerSelection = ['fg', 'bg'];
+      if (shipTileSelection) shipSetTileSelectionMask(shipTileSelection.mask, shipLayerSelection);
+      setShipStatus('已选择全部瓦片层：fg + bg（前景 + 背景）。Ctrl+A 仍是全选当前选中层的瓦片格。');
+    }
+    shipSyncLayerButtons(); syncShipToolButtons(); renderShipPalette(); scheduleDraw();
+    return true;
+  }
   for (const b of document.querySelectorAll('.ship-layer-select')) b.addEventListener('click', (e) => { if (e.shiftKey && (b.dataset.layer === 'fg' || b.dataset.layer === 'bg')) toggleShipTileLayerSelection(b.dataset.layer); else setShipActiveLayer(b.dataset.layer); });
+  const shipLayerSelectAllBtn = byId('shipLayerSelectAll'); if (shipLayerSelectAllBtn) shipLayerSelectAllBtn.onclick = toggleAllShipTileLayers;
   function syncStructureBgBlankUi() {
     const row = byId('shipStructureBgRow'), btn = byId('shipStructureBgBlankBtn'), sel = row && row.querySelector('.ship-layer-select'), cb = byId('shipShowStructureBg'); if (!row) return;
     const hasOrig = !!(structureBgOriginal && structureBgOriginal.length);
